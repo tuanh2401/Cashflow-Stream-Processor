@@ -1,0 +1,50 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: cashflow-processor
+
+  datasource:
+    url: jdbc:sqlserver://localhost;instanceName=SQL2025;databaseName=cashflow_db;encrypt=true;trustServerCertificate=true
+    username: sa
+    password: 123456
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  # 3. CẤU HÌNH KAFKA (Ngang hàng với jpa và datasource)
+  kafka:
+    bootstrap-servers: localhost:9092 # (hoặc localhost:29092 nếu bạn đã đổi ở docker-compose)
+
+    # Cấu hình Producer (Người gửi giao dịch)
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+        # Tối ưu hóa throughput để đẩy lượng lớn message không bị nghẽn:
+        linger.ms: 10
+        batch.size: 65536
+
+    # Cấu hình Consumer (Người đọc và kiểm tra giao dịch)
+    consumer:
+      group-id: cashflow-processor-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+        spring.json.value.default.type: com.example.cashflowproject.model.TransactionEvent
+
+# Giảm bớt log rườm rà của Kafka client để console ngắn gọn, sạch đẹp
+logging:
+  level:
+    org.apache.kafka: WARN
+    org.apache.kafka.clients.consumer.ConsumerConfig: WARN
