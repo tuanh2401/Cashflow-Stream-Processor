@@ -21,7 +21,7 @@ spring:
 
   # 3. CẤU HÌNH KAFKA (Ngang hàng với jpa và datasource)
   kafka:
-    bootstrap-servers: localhost:9092 # (hoặc localhost:29092 nếu bạn đã đổi ở docker-compose)
+    bootstrap-servers: localhost:9092
 
     # Cấu hình Producer (Người gửi giao dịch)
     producer:

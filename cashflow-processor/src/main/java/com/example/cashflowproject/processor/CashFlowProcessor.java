@@ -1,7 +1,6 @@
 package com.example.cashflowproject.processor;
 
 import com.example.baseservice.annotation.CheckIdempotent;
-import com.example.baseservice.annotation.TrackTime;
 import com.example.cashflowproject.entity.AlertEvent;
 import com.example.cashflowproject.model.AccountSumary;
 import com.example.cashflowproject.model.TransactionEvent;
