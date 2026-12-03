@@ -1,0 +1,69 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: cashflow-v2
+
+  datasource:
+    url: jdbc:sqlserver://${DB_HOST:localhost};instanceName=${DB_INSTANCE:SQL2025};databaseName=${DB_NAME:cashflow_v2_db};encrypt=true;trustServerCertificate=true;useBulkCopyForBatchInsert=true
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:YourStrong@Passw0rd}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+
+  sql:
+    init:
+      mode: ${SQL_INIT_MODE:always}
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.SQLServerDialect
+        jdbc:
+          batch_size: 2000
+        order_inserts: true
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      batch-size: 131072
+      buffer-memory: 67108864
+      compression-type: lz4
+      properties:
+        linger.ms: 15
+    consumer:
+      group-id: cashflow-hvt-audit-group
+      auto-offset-reset: earliest
+      max-poll-records: 5000
+      fetch-min-size: 65536
+      fetch-max-wait: 100
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.cashflow.v2.domain.model"
+    listener:
+      type: batch
+      concurrency: 4
+
+audit:
+  kafka:
+    topic: hvt-transactions
+    partitions: 4
+  time-window:
+    start: "08:00:00"
+    end: "09:00:00"
+  idempotency:
+    max-size: 2000000
+  batch:
+    insert-size: 2000
+  mock:
+    total-transactions: 1000000
