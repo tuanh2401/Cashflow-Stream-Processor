@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>So sánh Chi tiết — CashFlow V1 (main) vs V2 (Specs-First) vs V3 (AI Harness + TDD)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --critical-bg: #fef2f2;
+      --critical-border: #fecaca;
+      --critical-text: #b91c1c;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --warn-text: #b45309;
+      --info-bg: #eff6ff;
+      --info-border: #bfdbfe;
+      --info-text: #1d4ed8;
+      --ok-bg: #f0fdf4;
+      --ok-border: #bbf7d0;
+      --ok-text: #15803d;
+      --sec-bg: #f5f3ff;
+      --sec-border: #ddd6fe;
+      --sec-text: #6d28d9;
+      --code-bg: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 32px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 1060px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+      color: #ffffff;
+      padding: 28px 32px;
+      border-radius: 14px;
+      margin-bottom: 22px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+    }
+
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .subtitle {
+      margin: 0 0 14px;
+      color: #e2e8f0;
+      font-size: 0.96rem;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px 22px;
+      font-size: 0.88rem;
+      color: #cbd5e1;
+    }
+
+    .meta span strong { color: #ffffff; }
+    .meta code {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.25;
+      margin-bottom: 4px;
+    }
+
+    .kpi-value.ok { color: var(--ok-text); }
+    .kpi-value.info { color: var(--info-text); }
+    .kpi-value.sec { color: var(--sec-text); }
+
+    .kpi-desc {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    h2 {
+      margin: 0 0 18px;
+      font-size: 1.22rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--border);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-critical { background: var(--critical-bg); color: var(--critical-text); border: 1px solid var(--critical-border); }
+    .badge-perf { background: var(--info-bg); color: var(--info-text); border: 1px solid var(--info-border); }
+    .badge-conc { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+    .badge-sec { background: var(--sec-bg); color: var(--sec-text); border: 1px solid var(--sec-border); }
+    .badge-code { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-border); }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: #f1f5f9;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    th.col-v3 {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+
+    td.col-v3 {
+      background: #fafffc;
+    }
+
+    tr:nth-child(even) td:not(.col-v3) {
+      background: #fafcff;
+    }
+
+    .compare-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      background: #fcfdff;
+    }
+
+    .compare-card:last-child { margin-bottom: 0; }
+
+    .compare-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .compare-title {
+      font-weight: 700;
+      font-size: 0.99rem;
+      color: var(--text);
+    }
+
+    .diff-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 12px;
+    }
+
+    .diff-box {
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.9rem;
+    }
+
+    .diff-box.before {
+      background: var(--critical-bg);
+      border: 1px solid var(--critical-border);
+      border-left: 4px solid var(--critical-text);
+    }
+
+    .diff-box.before-warn {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      border-left: 4px solid var(--warn-text);
+    }
+
+    .diff-box.after {
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      border-left: 4px solid var(--ok-text);
+    }
+
+    .diff-label {
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 5px;
+    }
+
+    .diff-box.before .diff-label { color: var(--critical-text); }
+    .diff-box.before-warn .diff-label { color: var(--warn-text); }
+    .diff-box.after .diff-label { color: var(--ok-text); }
+
+    .diff-box p {
+      margin: 4px 0;
+    }
+
+    .proof {
+      margin-top: 8px;
+      font-size: 0.84rem;
+      color: #1e293b;
+      background: rgba(255, 255, 255, 0.85);
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .category-block {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      background: #fcfdff;
+    }
+
+    .category-block h3 {
+      margin: 0 0 10px;
+      font-size: 0.98rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .category-block ul {
+      margin: 6px 0 0;
+      padding-left: 20px;
+    }
+
+    .category-block li {
+      margin-bottom: 7px;
+      font-size: 0.91rem;
+    }
+
+    .issue-card {
+      border: 1px solid var(--info-border);
+      border-left: 4px solid var(--info-text);
+      background: var(--info-bg);
+      border-radius: 8px;
+      padding: 13px 16px;
+      margin-bottom: 12px;
+      font-size: 0.92rem;
+    }
+
+    .issue-card:last-child { margin-bottom: 0; }
+
+    .rec {
+      font-size: 0.92rem;
+      color: #1e293b;
+      background: #f8fafc;
+      padding: 12px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      border-left: 4px solid #1e3a5f;
+    }
+
+    code {
+      font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 0.84em;
+      background: var(--code-bg);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 20px;
+    }
+
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      section, header, .kpi-card { box-shadow: none; break-inside: avoid; }
+      .compare-card, .category-block, .issue-card { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Báo cáo So sánh Tiến hóa: CashFlow V1 &rarr; V2 &rarr; V3</h1>
+      <p class="subtitle">Đối chiếu chi tiết kết quả giữa 3 nhánh Git: <strong>Prompt tự do (V1)</strong>, <strong>Specs-First (V2)</strong> và <strong>Full AI Harness + TDD + Break-Testing + Adversarial Review (V3)</strong></p>
+      <div class="meta">
+        <span><strong>V1:</strong> <code>main</code></span>
+        <span><strong>V2:</strong> <code>feat/hvt-specs-first</code></span>
+        <span><strong>V3:</strong> <code>feat/hvt-harness-tdd</code></span>
+        <span><strong>Ngày tổng hợp:</strong> 18/12/2026</span>
+        <span><strong>Trạng thái V3:</strong> <code>172/172 PASS</code> &middot; <code>APPROVE (0 Critical, 0 Medium, 0 Low)</code></span>
+      </div>
+    </header>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Độ phủ Kiểm thử Độc lập</div>
+        <div class="kpi-value ok">5 &rarr; 8 &rarr; 27 files</div>
+        <div class="kpi-desc">V3 đạt <strong>172/172 test pass</strong> (chạy 100% không cần Kafka/SQL Server), gồm 7 bộ <code>BreakTest</code> (cả <code>RedTeamBreakTest</code>).</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Hạng mục Review từ Mentor</div>
+        <div class="kpi-value ok">14 / 14 Resolved</div>
+        <div class="kpi-desc">100% lỗi Critical, Performance, Concurrency, Kafka &amp; Security ở V2 đã được triệt tiêu ở V3.</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Lỗi ẩn tự bắt qua Harness</div>
+        <div class="kpi-value info">20+ Critical/Med</div>
+        <div class="kpi-desc">Tự bắt &amp; vá trước khi merge qua Independent Reviewer + vòng Red-Team Hunt (100% có RED regression test).</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Bảo mật &amp; Vận hành</div>
+        <div class="kpi-value sec">0 Secret &middot; 2 UI</div>
+        <div class="kpi-desc">Không hardcode mật khẩu; đồng bộ cổng <code>8082</code> (Swagger UI) &amp; <code>8085</code> (Kafbat Kafka UI).</div>
+      </div>
+    </div>
+
+    <!-- SECTION 1 -->
+    <section>
+      <h2><span class="badge badge-perf">Overview</span> 1. Bảng So sánh Toàn diện 3 Nhánh (V1 &rarr; V2 &rarr; V3)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 17%;">Tiêu chí</th>
+              <th style="width: 24%;">V1 &mdash; <code>main</code><br /><span class="badge badge-code">Vibe / Prompt tự do</span></th>
+              <th style="width: 28%;">V2 &mdash; <code>feat/hvt-specs-first</code><br /><span class="badge badge-conc">Specs-First</span></th>
+              <th class="col-v3" style="width: 31%;">V3 &mdash; <code>feat/hvt-harness-tdd</code><br /><span class="badge badge-ok">Full AI Harness + TDD</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Quy trình phát triển</strong></td>
+              <td>Code thẳng theo yêu cầu; multi-module <code>base-service</code> + <code>cashflow-processor</code>, dùng AOP.</td>
+              <td>Có <code>specs/hvt-post-audit.md</code> &amp; <code>PLAN.md</code>, nhưng sinh code 1 lượt, chưa có bước phá lỗi &amp; review chéo.</td>
+              <td class="col-v3">5 bước bắt buộc theo <code>AGENTS.md</code> &amp; <code>.agents/</code>: <strong>Plan &amp; Risk &rarr; TDD (Red-Green-Refactor) &rarr; Break-Test &rarr; Independent Code Review &rarr; DoD</strong>.</td>
+            </tr>
+            <tr>
+              <td><strong>Cơ chế ghi SQL Server (<code>ALERT_EVENT</code>)</strong></td>
+              <td><code>alertEventRepository.save(entity)</code> từng dòng một ngay trong vòng lặp xử lý.</td>
+              <td><code>saveAll(2000)</code> trên <code>@Entity</code> dùng <code>GenerationType.IDENTITY</code> &rarr; <strong>Hibernate tự tắt batching</strong>, vẫn insert rời từng dòng.</td>
+              <td class="col-v3"><code>AlertEventBatchRepository</code> dùng <code>JdbcTemplate.batchUpdate</code> (<code>@Transactional</code>, chunk <code>1000</code>) + <code>useBulkCopyForBatchInsert=true</code> (Bulk Copy thật).</td>
+            </tr>
+            <tr>
+              <td><strong>Chốt sổ đa luồng (<code>AUDIT_LOG</code>)</strong></td>
+              <td>Không có <code>BatchStateManager</code>, không tự động chốt <code>AUDIT_LOG</code>.</td>
+              <td>Gọi <code>incrementProcessed()</code> <strong>trước</strong> khi flush <code>alertBuffer</code> &amp; <code>addAlerts()</code>; gộp <code>duplicateCount</code> vào mốc chốt &rarr; <strong>race condition thiếu alert / chốt sớm</strong>.</td>
+              <td class="col-v3"><strong>Strict Visibility Order</strong> trên <code>BatchRun</code> cô lập: (1) <code>batchInsert</code> &rarr; (2) cộng counter &rarr; (3) cộng <code>totalSeenCount</code> &rarr; (4) CAS <code>AtomicBoolean</code> chốt đúng 1 dòng.</td>
+            </tr>
+            <tr>
+              <td><strong>Reload cấu hình RAM</strong></td>
+              <td>Không có cơ chế reload atomic.</td>
+              <td><code>RuleConfigCache.reload()</code> gọi <code>cache.clear()</code> rồi <code>put()</code> từng dòng &rarr; <strong>Empty Window</strong> làm lọt luật AML.</td>
+              <td class="col-v3">Dựng <code>EnumMap</code> cục bộ mới (lọc ngưỡng <code>&lt;= 0</code>), bọc bất biến rồi <strong>atomic <code>volatile</code> swap</strong> + khóa <code>reloadLock</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Sliding Window 60s (Out-of-order)</strong></td>
+              <td>Xử lý cơ bản trên <code>AccountSumary</code> (lỗi chính tả tên class).</td>
+              <td>Dùng <code>ArrayDeque</code> giả định timestamp tăng dần &rarr; <strong>sai khi lệch thứ tự</strong>, không có giới hạn kích thước.</td>
+              <td class="col-v3"><code>SlidingWindowTracker</code> dùng <strong>Min-Heap (<code>PriorityQueue</code>) + <code>watermark</code></strong>, drop event quá trễ (<code>&lt; watermark - 60s</code>), áp trần <code>maxEntriesPerAccount</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Gọi trùng <code>/start</code> &amp; Validation API</strong></td>
+              <td><code>KafkaTestController</code> cơ bản, không chặn gọi trùng.</td>
+              <td>Không kiểm tra <code>RUNNING</code> (gọi lần 2 <strong>xóa sạch đợt 1 đang chạy</strong>); không có <code>@Valid</code> và <code>GlobalExceptionHandler</code>.</td>
+              <td class="col-v3">Khóa nguyên tử <code>producerTaskRunning</code> + <code>tryStartBatch</code> &rarr; trả <strong><code>409 Conflict</code></strong>; <code>@Valid</code> + <code>GlobalExceptionHandler</code> chuẩn hóa <code>400/404/405/406/409/415/500</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Kafka Producer &amp; Consumer Reliability</strong></td>
+              <td>Cấu hình cơ bản, chưa xử lý poison pill hay lỗi bất đồng bộ.</td>
+              <td><code>acks: 1</code> (tắt idempotence), Producer <strong>fire-and-forget</strong>, không <code>ErrorHandlingDeserializer</code>, không <code>.DLT</code>, không <code>enable-auto-commit: false</code>, không <code>IDLE</code> guard.</td>
+              <td class="col-v3"><code>acks: all</code> + <code>enable.idempotence: true</code>; Producer dùng <code>FailureTracker</code> cô lập theo đợt + <code>flush()</code>; <code>ErrorHandlingDeserializer</code> + <code>.DLT</code>; <code>ack-mode: batch</code>; <code>IDLE</code> guard &amp; cooperative abort khi <code>FAILED</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Bounded Memory (Chống OOM)</strong></td>
+              <td><code>accountStateMap</code> tăng vô hạn.</td>
+              <td><code>accountStates</code> và <code>slidingWindow</code> vô hạn; shard idempotency dùng <code>hashCode() % 64</code> bị lệch phân phối.</td>
+              <td class="col-v3">Mọi cấu trúc RAM đều có trần: 64 shards FIFO + <strong>MurmurHash3</strong> (<code>BoundedIdempotencyStore</code>), 64 LRU shards (<code>accountStates</code>), <code>maxEntriesPerAccount</code>, Generator O(1) RAM.</td>
+            </tr>
+            <tr>
+              <td><strong>Bảo mật &amp; Hygiene</strong></td>
+              <td>Cơ bản, chưa đồng bộ tài liệu.</td>
+              <td>Hardcode fallback <code>YourStrong@Passw0rd</code>; entity dùng <code>@Data</code>; lệch port <code>8080</code>/<code>8082</code> ở README; còn link <code>file:///</code> máy cá nhân.</td>
+              <td class="col-v3"><code>${DB_USERNAME:}</code>/<code>${DB_PASSWORD:}</code> (0 mật khẩu mặc định); cấm <code>@Data</code> trên <code>@Entity</code>; <code>BigDecimal</code> 100%; đồng bộ port <code>8082</code> &amp; 0 link local.</td>
+            </tr>
+            <tr>
+              <td><strong>Kiểm thử &amp; Công cụ vận hành</strong></td>
+              <td>5 file test (chủ yếu context/happy-path). Không có UI.</td>
+              <td>8 file test (happy-path cơ bản). Có Swagger UI, chưa có Kafka UI.</td>
+              <td class="col-v3"><strong>27 file test (<code>172/172</code> pass)</strong> đủ 4 nhóm + 7 bộ <code>BreakTest</code> (cả <code>RedTeamBreakTest</code>). Có sẵn <strong>Swagger UI (<code>8082</code>)</strong> &amp; <strong>Kafbat Kafka UI (<code>8085</code>)</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 2 -->
+    <section>
+      <h2><span class="badge badge-ok">14 / 14 Fixed</span> 2. Đối chiếu 1-đối-1 toàn bộ điểm Mentor Review ở V2 &rarr; Cách V3 giải quyết</h2>
+
+      <div class="compare-card">
+        <div class="compare-header">
+          <div class="compare-title">2.1. Race condition làm sai <code>totalAlerts</code> khi ghi <code>AUDIT_LOG</code></div>
+          <span class="badge badge-critical">Critical &rarr; Fixed</span>
+        </div>
+        <div class="diff-grid">
+          <div class="diff-box before">
+            <div class="diff-label">Trước (V2 &mdash; feat/hvt-specs-first)</div>
+            <p><code>TransactionProcessor.java</code> gọi <code>incrementProcessed()</code> trong vòng <code>for</code> <strong>trước</strong> khi flush <code>alertBuffer</code> và <code>addAlerts()</code>. <code>getTotalSeenEvents()</code> còn cộng cả <code>duplicateCount</code>.</p>
+          </div>
+          <div class="diff-box after">
+            <div class="diff-label">Sau (V3 &mdash; feat/hvt-harness-tdd)</div>
+            <p>Áp dụng <strong>Strict Visibility Order</strong>: (1) <code>AlertEventBatchRepository.batchInsert</code> &rarr; (2) cộng <code>processed/skipped/alert</code> &rarr; (3) cộng <code>totalSeenCount</code> (không tính trùng lặp) &rarr; (4) CAS <code>run.finalized</code> trên <code>BatchRun</code> cô lập.</p>
+            <div class="proof"><strong>Kiểm chứng:</strong> <code>BatchStateManagerTest</code> &amp; <code>Phase4ProcessorBreakTest</code> (chèn độ trễ DB nhân tạo giữa 4 luồng).</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-header">
+          <div class="compare-title">2.2. Hibernate Batch Insert bị vô hiệu hóa ngầm bởi <code>GenerationType.IDENTITY</code></div>
+          <span class="badge badge-perf">Performance &rarr; Fixed</span>
+        </div>
+        <div class="diff-grid">
+          <div class="diff-box before">
+            <div class="diff-label">Trước (V2 &mdash; feat/hvt-specs-first)</div>
+            <p><code>AlertEvent</code> dùng <code>GenerationType.IDENTITY</code> kết hợp <code>alertEventRepository.saveAll()</code> nên <code>hibernate.jdbc.batch_size: 2000</code> bị vô hiệu hóa ngầm.</p>
+          </div>
+          <div class="diff-box after">
+            <div class="diff-label">Sau (V3 &mdash; feat/hvt-harness-tdd)</div>
+            <p>Tạo riêng <code>AlertEventBatchRepository</code> dùng <code>JdbcTemplate.batchUpdate(...)</code> (<code>@Transactional</code>, chunk <code>1000</code>, validate đầu vào trước khi ghi) tận dụng trọn vẹn <code>useBulkCopyForBatchInsert=true</code>.</p>
+            <div class="proof"><strong>Kiểm chứng:</strong> <code>AlertEventBatchRepositoryTest</code> &amp; <code>Phase1PersistenceBreakTest</code>.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-header">
+          <div class="compare-title">2.3. Chưa chặn gọi trùng <code>POST /start</code> khi batch đang <code>RUNNING</code></div>
+          <span class="badge badge-conc">Concurrency &rarr; Fixed</span>
+        </div>
+        <div class="diff-grid">
+          <div class="diff-box before-warn">
+            <div class="diff-label">Trước (V2 &mdash; feat/hvt-specs-first)</div>
+            <p><code>AuditController.startAudit()</code> gọi thẳng <code>resetForNewBatch()</code> mà không kiểm tra trạng thái &rarr; xóa sạch dữ liệu đợt đang chạy.</p>
+          </div>
+          <div class="diff-box after">
+            <div class="diff-label">Sau (V3 &mdash; feat/hvt-harness-tdd)</div>
+            <p><code>AuditOrchestrationService</code> &amp; <code>BatchStateManager.tryStartBatch()</code> khóa nguyên tử (<code>producerTaskRunning</code> CAS + <code>synchronized</code>) &rarr; trả ngay <strong><code>409 Conflict</code></strong>, không chạm state đợt hiện tại. Nếu lỗi khởi tạo thì tự chuyển <code>FAILED</code> tránh kẹt khóa.</p>
+            <div class="proof"><strong>Kiểm chứng:</strong> <code>Phase6ApiAndOrchestrationBreakTest</code> (8 luồng gọi song song: đúng 1 chạy, 7 nhận <code>409</code>).</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-header">
+          <div class="compare-title">2.4. <code>RuleConfigCache.reload()</code> có cửa sổ rỗng gây sót rule</div>
+          <span class="badge badge-conc">Concurrency &rarr; Fixed</span>
+        </div>
+        <div class="diff-grid">
+          <div class="diff-box before-warn">
+            <div class="diff-label">Trước (V2 &mdash; feat/hvt-specs-first)</div>
+            <p><code>cache.clear()</code> rồi vòng lặp <code>cache.put(...)</code> khiến consumer threads đọc ra <code>Optional.empty()</code> giữa lúc reload.</p>
+          </div>
+          <div class="diff-box after">
+            <div class="diff-label">Sau (V3 &mdash; feat/hvt-harness-tdd)</div>
+            <p>Dựng <code>EnumMap</code> cục bộ mới, lọc các cấu hình lỗi (<code>thresholdAmount &lt;= 0</code>), bọc <code>Collections.unmodifiableMap</code> rồi gán nguyên tử vào <code>private volatile Map</code> (tuần tự hóa writer bằng <code>reloadLock</code>).</p>
+            <div class="proof"><strong>Kiểm chứng:</strong> <code>Phase2StateAndCacheBreakTest</code> (1 writer reload 500 lần song song 4 reader: 0 lần nhận rỗng).</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-header">
+          <div class="compare-title">2.5. Lệch port <code>README.md</code> / <code>application.yml</code> &amp; Link tuyệt đối máy cá nhân</div>
+          <span class="badge badge-code">Hygiene &rarr; Fixed</span>
+        </div>
+        <div class="diff-grid">
+          <div class="diff-box before-warn">
+            <div class="diff-label">Trước (V2 &mdash; feat/hvt-specs-first)</div>
+            <p><code>application.yml</code> dùng <code>8082</code> nhưng <code>README.md</code> ghi <code>8080</code>; <code>specs/PLAN.md</code> chứa link tuyệt đối <code>file:///d:/thuctap/...</code>.</p>
+          </div>
+          <div class="diff-box after">
+            <div class="diff-label">Sau (V3 &mdash; feat/hvt-harness-tdd)</div>
+            <p>Đồng bộ tuyệt đối cổng <code>8082</code> (App + Swagger UI), <code>8085</code> (Kafka UI), <code>9092</code> (Kafka), <code>localhost\SQL2025</code> / <code>cashflow_v3_db</code>; 100% đường dẫn tương đối trong toàn repo.</p>
+            <div class="proof"><strong>Kiểm chứng:</strong> Kiểm tra grep hygiene tự động &amp; <code>code-reviewer</code> xác nhận 0 vi phạm.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-header">
+          <div class="compare-title">3.1 &amp; 3.2. Độ tin cậy Kafka: <code>acks=all</code>, Idempotence, <code>ErrorHandlingDeserializer</code>, <code>.DLT</code> &amp; Producer/Consumer</div>
+          <span class="badge badge-critical">Kafka Critical &rarr; Fixed</span>
+        </div>
+        <div class="diff-grid">
+          <div class="diff-box before">
+            <div class="diff-label">Trước (V2 &mdash; feat/hvt-specs-first)</div>
+            <p><code>acks: 1</code> (tắt idempotence), Producer fire-and-forget, không <code>ErrorHandlingDeserializer</code> &amp; không <code>.DLT</code>, <code>max-poll-records: 5000</code> dễ rebalance, không <code>enable-auto-commit: false</code>, restart khi còn message tồn vẫn xử lý ở <code>IDLE</code>.</p>
+          </div>
+          <div class="diff-box after">
+            <div class="diff-label">Sau (V3 &mdash; feat/hvt-harness-tdd)</div>
+            <p><code>acks: all</code> + <code>enable.idempotence: true</code>; Producer gắn <code>whenComplete</code> vào <code>FailureTracker</code> cô lập theo đợt &amp; kiểm lỗi ở <code>flush()</code>; <code>ErrorHandlingDeserializer</code> + <code>JacksonJsonDeserializer</code> (<code>use.type.headers: false</code>) + <code>DefaultErrorHandler</code> + <code>DeadLetterPublishingRecoverer</code> đẩy nguyên vẹn <code>byte[]</code> sang <code>cashflow-transactions.DLT</code>; <code>enable-auto-commit: false</code>, <code>ack-mode: batch</code>, <code>max-poll-records: 2000</code>, <code>IDLE</code> guard đầu <code>TransactionProcessor</code>.</p>
+            <div class="proof"><strong>Kiểm chứng:</strong> <code>KafkaConfigTest</code>, <code>TransactionKafkaProducerTest</code>, <code>TransactionKafkaConsumerTest</code>, <code>Phase5KafkaAndGeneratorBreakTest</code>.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-card">
+        <div class="compare-header">
+          <div class="compare-title">4. Nghiệp vụ, Bảo mật &amp; Code Quality (Validation, Defensive Checks, Secrets, <code>@Data</code>, Out-of-order)</div>
+          <span class="badge badge-sec">Security &amp; Quality &rarr; Fixed</span>
+        </div>
+        <div class="diff-grid">
+          <div class="diff-box before-warn">
+            <div class="diff-label">Trước (V2 &mdash; feat/hvt-specs-first)</div>
+            <p>Thiếu defensive check (<code>amount &lt;= 0</code>, <code>accountId == null</code>); có starter validation nhưng chưa gắn <code>@Valid</code>; giữ fallback <code>YourStrong@Passw0rd</code>; entity dùng <code>@Data</code>; <code>ArrayDeque</code> dễ sai khi out-of-order.</p>
+          </div>
+          <div class="diff-box after">
+            <div class="diff-label">Sau (V3 &mdash; feat/hvt-harness-tdd)</div>
+            <p>Kiểm tra phòng thủ đầy đủ đầu <code>TransactionProcessor</code>; gắn <code>@Valid</code> + Bean Validation trên <code>AuditStartRequest</code>; xóa sạch mật khẩu mặc định (<code>${DB_PASSWORD:}</code>); đổi toàn bộ entity sang <code>@Getter/@Setter</code>; thay <code>ArrayDeque</code> bằng <code>SlidingWindowTracker</code> (min-heap + watermark).</p>
+            <div class="proof"><strong>Kiểm chứng:</strong> <code>SlidingWindowTrackerTest</code>, <code>AuditControllerTest</code>, <code>Phase3RuleEngineBreakTest</code>, <code>Phase6ApiAndOrchestrationBreakTest</code>.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3 -->
+    <section>
+      <h2><span class="badge badge-perf">AI Harness Value</span> 3. Các lỗi ẩn sâu mà V3 tự bắt được nhờ Break-Test &amp; Independent Code Review</h2>
+      <p style="margin-top: 0; font-size: 0.93rem; color: var(--muted);">Ngoài 14 điểm mentor đã chỉ ra ở V2, quy trình <strong>Break-Tester + Independent Code Reviewer</strong> trên nhánh V3 đã chủ động phát hiện và viết RED regression test chặn đứng thêm các lỗi runtime tinh vi sau:</p>
+
+      <div class="issue-card">
+        <strong>1. Lỗi cắt câu lệnh T-SQL trong <code>schema.sql</code> (Phase 1 &mdash; Critical):</strong> Dùng dấu <code>;</code> bên trong khối <code>IF NOT EXISTS (...) BEGIN ... END;</code> khiến Spring <code>ScriptUtils</code> cắt 7 khối thành 14 câu SQL gãy cú pháp khi khởi động app. Đã sửa và khóa bằng test chạy thật <code>ScriptUtils.executeSqlScript</code>.
+      </div>
+      <div class="issue-card">
+        <strong>2. Lệch phân phối Hash mod-64 trong <code>BoundedIdempotencyStore</code> (Phase 2 &mdash; Critical):</strong> <code>String.hashCode()</code> của chuỗi tuần tự <code>TXN-1..100000</code> rơi lệch vào vài shard, làm evict sớm 11&ndash;19% ID. Đã thêm bước trộn bit <strong>MurmurHash3 <code>fmix32</code></strong> + regression test 100.000 ID tuần tự.
+      </div>
+      <div class="issue-card">
+        <strong>3. Torn Read trong <code>MuleAccountRule</code> &amp; tràn cột <code>description &gt; 500</code> (Phase 3 &mdash; Medium):</strong> Đọc rời <code>getCumulativeIn()</code> và <code>getCumulativeOut()</code> có thể lệch giữa 2 luồng; chuỗi mô tả vượt <code>VARCHAR(500)</code> gây lỗi SQL Server. Đã gom thành snapshot nguyên tử <code>getCumulativeTotals()</code> và cắt giới hạn 500 ký tự tập trung ở <code>RuleEngine</code>.
+      </div>
+      <div class="issue-card">
+        <strong>4. Producer không dừng khi batch <code>FAILED</code> &amp; Callback Kafka trễ làm bẩn batch sau (Phase 6 &mdash; Critical):</strong> Nếu DB sập giữa đợt 1, producer nền tiếp tục bơm message tràn sang đợt 2; <code>CompletableFuture</code> fail trễ từ đợt 1 làm hỏng <code>flush()</code> đợt 2. Đã thêm kiểm tra <code>isGenerationActive(gen)</code> + single-worker executor + <code>FailureTracker</code> cô lập theo đợt.
+      </div>
+      <div class="issue-card">
+        <strong>5. <code>GlobalExceptionHandler</code> nuốt lỗi MVC 4xx thành 500 &amp; lộ thông tin nội bộ (Phase 6 &mdash; Medium):</strong> <code>@ExceptionHandler(Exception.class)</code> biến <code>404/405/406/415</code> thành <code>500</code>; <code>IllegalArgumentException</code> nội bộ (lỗi enum DB) trả <code>400</code> kèm tên class. Đã tách handler chuẩn cho từng mã 4xx và ẩn toàn bộ chi tiết nội bộ ở <code>500</code>.
+      </div>
+      <div class="issue-card">
+        <strong>6. Vòng Red-Team Hunt sau khi đã 160/160 xanh (<code>RedTeamBreakTest</code> &mdash; 6 lỗi + 1 Unicode regression):</strong>
+        (a) Chặn bom <code>BigDecimal</code> <code>1E+1000000000</code> gây <code>OutOfMemoryError</code> &amp; tràn <code>DECIMAL(19,2)</code> làm sập batch SQL Server;
+        (b) Cô lập <code>RuntimeException</code> trong từng luật OCP custom (<code>RuleEngine</code>) &amp; fail-fast với <code>Error</code>/<code>IllegalArgumentException</code> khi ghi DB;
+        (c) Chống <code>DateTimeException</code> trên <code>LocalDateTime.MIN</code> / <code>windowSeconds</code> quá lớn &amp; chặn năm ngoài <code>DATETIME2</code> <code>[1..9999]</code>;
+        (d) Co giãn số shard tỉ lệ theo <code>MIN_ENTRIES_PER_SHARD = 16</code> tránh Birthday Paradox ở <code>maxSize/maxAccounts</code> nhỏ;
+        (e) Chuẩn hóa khoảng trắng cả ASCII lẫn Unicode (<code>.strip()</code>) chống lách luật <code>"ACC-1"</code> vs <code>"\u3000ACC-1\u3000"</code> &amp; vượt qua chống trùng;
+        (f) Thêm <code>outcomeLock</code> (<code>ReentrantReadWriteLock</code>) trong <code>BatchStateManager</code> loại bỏ hoàn toàn torn-counter khi chốt <code>AUDIT_LOG</code>.
+      </div>
+    </section>
+
+    <!-- SECTION 4 -->
+    <section>
+      <h2><span class="badge badge-sec">AI Engineering</span> 4. Tiến hóa Quy trình Làm việc với AI (V1 &rarr; V2 &rarr; V3)</h2>
+      <div class="grid-3">
+        <div class="category-block">
+          <h3><span class="badge badge-code">V1 &mdash; main</span> Vibe Coding</h3>
+          <ul>
+            <li>Prompt trực tiếp từng phần, thiếu đặc tả kiến trúc thống nhất.</li>
+            <li>Code chạy được happy-path nhưng nhiều rủi ro hiệu năng (<code>save()</code> từng dòng) và chưa kiểm soát đa luồng.</li>
+            <li>Test ít (5 file), phụ thuộc môi trường.</li>
+          </ul>
+        </div>
+        <div class="category-block" style="background: var(--warn-bg); border-color: var(--warn-border);">
+          <h3><span class="badge badge-conc">V2 &mdash; specs-first</span> Specs-First</h3>
+          <ul>
+            <li>Đã có <code>specs/</code> và <code>PLAN.md</code> rõ ràng, kiến trúc sạch hơn hẳn V1 (Mentor đánh giá <strong>8.5/10</strong>).</li>
+            <li><strong>Điểm mù:</strong> Tin cấu hình AI viết mà chưa verify runtime (<code>IDENTITY</code> batching, <code>acks=1</code>), thiếu break-test đa luồng &amp; failure modes.</li>
+          </ul>
+        </div>
+        <div class="category-block" style="background: var(--ok-bg); border-color: var(--ok-border);">
+          <h3><span class="badge badge-ok">V3 &mdash; harness-tdd</span> AI Harness + TDD</h3>
+          <ul>
+            <li>Khóa cứng luật bằng <code>.agents/rules/</code>, quy trình bằng <code>skills/</code> và kiểm soát chéo 4 vai (<code>architect</code>, <code>tdd-developer</code>, <code>break-tester</code>, <code>code-reviewer</code>).</li>
+            <li>Ép viết test phá (concurrency, out-of-order, poison pill, DB/Kafka outage) &amp; review độc lập đến khi <strong>0 Critical, 0 Medium</strong>.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="rec" style="margin-top: 14px;">
+        <strong>Kết luận kỹ thuật:</strong> So với V2 (<code>feat/hvt-specs-first</code>), nhánh V3 (<code>feat/hvt-harness-tdd</code>) không chỉ đóng <strong>100% (14/14)</strong> các lỗ hổng mentor đã review, mà còn nâng cấp hệ thống kiểm thử từ <strong>8 file happy-path</strong> lên <strong>27 file / 172 test độc lập</strong> (bao phủ đủ Happy Path, Boundary, Negative, Concurrency/Failure và vòng Red-Team Hunt), đạt <strong><code>APPROVE (0 Critical, 0 Medium, 0 Low)</code></strong> và bổ sung đầy đủ công cụ quan sát thực tế (<strong>Swagger UI <code>:8082</code></strong> + <strong>Kafka UI <code>:8085</code></strong>).
+      </div>
+    </section>
+
+    <!-- SECTION 5 -->
+    <section>
+      <h2><span class="badge badge-info" style="background: var(--info-bg); color: var(--info-text); border: 1px solid var(--info-border);">Runtime Output</span> 5. Bảng Ghi nhận Kết quả Chạy Thực tế (1.000.000 Giao dịch)</h2>
+      <p style="margin-top: 0; font-size: 0.9rem; color: var(--muted);">Số đo thực tế khi chạy cùng bộ <code>1.000.000</code> giao dịch trên máy local (SQL Server <code>SQL2025</code> + Apache Kafka 4 partitions, đo ngày <strong>18/12/2026</strong>):</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Chỉ số đo (1.000.000 giao dịch)</th>
+              <th>V2 &mdash; <code>feat/hvt-specs-first</code></th>
+              <th class="col-v3">V3 &mdash; <code>feat/hvt-harness-tdd</code></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Thời gian xử lý hoàn tất (<code>elapsedMs</code>, SLA &le; 60.000 ms)</td>
+              <td><strong>5.478 ms</strong> (Đợt 1) &middot; <strong>4.010 ms</strong> (Đợt 2, warm JVM)</td>
+              <td class="col-v3"><strong>9.540 ms</strong> (Đợt 1) &middot; <strong>6.699 ms</strong> (Đợt 2, warm JVM &mdash; nhanh hơn SLA <strong>9&times;</strong>)</td>
+            </tr>
+            <tr>
+              <td>Thông lượng trung bình (<code>TPS</code>)</td>
+              <td><strong>182.548,38 TPS</strong> (Đợt 1) &middot; <strong>249.376,56 TPS</strong> (Đợt 2)</td>
+              <td class="col-v3"><strong>104.821,80 TPS</strong> (Đợt 1) &middot; <strong>149.276,01 TPS</strong> (Đợt 2)</td>
+            </tr>
+            <tr>
+              <td>Tổng cảnh báo Đợt 1 vs Đợt 2 (<code>alertCount</code>)</td>
+              <td><strong>6</strong> vs <strong>6</strong> (<code>SINGLE: 1</code>, <code>SLIDING: 2</code>, <code>CUMULATIVE: 2</code>, <code>MULE: 1</code>)</td>
+              <td class="col-v3"><strong>5</strong> vs <strong>5</strong> (<strong>khớp 100%</strong>, bắt đủ 4 luật AML; <code>ACC_TEST_MULE</code> dừng đúng biên 5 tỷ nên không dính nhầm <code>CUMULATIVE</code>)</td>
+            </tr>
+            <tr>
+              <td>Phản ứng khi bấm trùng <code>POST /start</code> lúc đang <code>RUNNING</code></td>
+              <td>Reset đè đợt đang chạy (lỗi dữ liệu)</td>
+              <td class="col-v3">Trả ngay <code>409 Conflict</code>, đợt hiện tại chạy nguyên vẹn</td>
+            </tr>
+            <tr>
+              <td>Phản ứng khi gửi Poison Pill JSON vào Kafka</td>
+              <td>Treo kẹt partition consumer</td>
+              <td class="col-v3">Đẩy sang <code>cashflow-transactions.DLT</code> (xem được trên Kafka UI <code>:8085</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="rec" style="margin-top: 14px;">
+        <strong>Phân tích Engineering Trade-off (Hiệu năng vs Độ tin cậy):</strong> Cả V2 (<strong>5,48s</strong> / <strong>4,01s</strong>) và V3 (<strong>9,54s</strong> / <strong>6,70s</strong> &mdash; đạt tới <strong>149.276 TPS</strong> ở warm JVM) đều vượt xa mục tiêu SLA <code>&le; 60s</code>. Ở trạng thái warm JVM, V3 chỉ chậm hơn V2 khoảng <strong>2,7 giây</strong> trên dữ liệu mẫu ít cảnh báo (5&ndash;6 dòng) để đổi lấy toàn bộ lớp bảo vệ chuẩn production: <code>acks=all</code> + idempotent producer, manual commit sau khi ghi DB, chống poison pill sang <code>.DLT</code>, <code>SlidingWindowTracker</code> chịu out-of-order, giới hạn RAM bằng LRU shard, kiểm tra <code>BigDecimal</code> DoS / Unicode strip và <code>JdbcTemplate.batchUpdate</code> chịu tải tốt khi số cảnh báo tăng lên hàng chục nghìn dòng.
+      </div>
+    </section>
+
+    <footer>
+      CashFlow V3 &mdash; Engineering Comparison Report (<code>main</code> vs <code>feat/hvt-specs-first</code> vs <code>feat/hvt-harness-tdd</code>) &middot; Updated 18/12/2026
+    </footer>
+  </div>
+</body>
+</html>

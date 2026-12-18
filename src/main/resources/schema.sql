@@ -1,0 +1,62 @@
+IF OBJECT_ID(N'dbo.LIMIT_CONFIG', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.LIMIT_CONFIG (
+        id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        rule_code VARCHAR(50) NOT NULL UNIQUE,
+        threshold_amount DECIMAL(19, 2) NOT NULL,
+        enabled BIT NOT NULL CONSTRAINT DF_LIMIT_CONFIG_ENABLED DEFAULT (1),
+        description NVARCHAR(255) NULL,
+        updated_at DATETIME2 NOT NULL CONSTRAINT DF_LIMIT_CONFIG_UPDATED_AT DEFAULT (SYSDATETIME())
+    )
+END;
+
+IF OBJECT_ID(N'dbo.ALERT_EVENT', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ALERT_EVENT (
+        id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        batch_name VARCHAR(100) NOT NULL,
+        transaction_id VARCHAR(100) NOT NULL,
+        account_id VARCHAR(100) NOT NULL,
+        rule_code VARCHAR(50) NOT NULL,
+        violated_amount DECIMAL(19, 2) NOT NULL,
+        threshold_amount DECIMAL(19, 2) NOT NULL,
+        description NVARCHAR(500) NULL,
+        status VARCHAR(30) NOT NULL,
+        event_timestamp DATETIME2 NOT NULL,
+        created_at DATETIME2 NOT NULL
+    )
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ALERT_EVENT_BATCH_RULE' AND object_id = OBJECT_ID(N'dbo.ALERT_EVENT'))
+BEGIN
+    CREATE INDEX IX_ALERT_EVENT_BATCH_RULE ON dbo.ALERT_EVENT (batch_name, rule_code)
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ALERT_EVENT_ACCOUNT' AND object_id = OBJECT_ID(N'dbo.ALERT_EVENT'))
+BEGIN
+    CREATE INDEX IX_ALERT_EVENT_ACCOUNT ON dbo.ALERT_EVENT (account_id)
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_ALERT_EVENT_TXN' AND object_id = OBJECT_ID(N'dbo.ALERT_EVENT'))
+BEGIN
+    CREATE INDEX IX_ALERT_EVENT_TXN ON dbo.ALERT_EVENT (transaction_id)
+END;
+
+IF OBJECT_ID(N'dbo.AUDIT_LOG', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.AUDIT_LOG (
+        id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        batch_name VARCHAR(100) NOT NULL,
+        total_transactions BIGINT NOT NULL,
+        total_alerts BIGINT NOT NULL,
+        execution_time_ms BIGINT NOT NULL,
+        tps DECIMAL(19, 2) NOT NULL,
+        status VARCHAR(30) NOT NULL,
+        created_at DATETIME2 NOT NULL
+    )
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AUDIT_LOG_CREATED_AT' AND object_id = OBJECT_ID(N'dbo.AUDIT_LOG'))
+BEGIN
+    CREATE INDEX IX_AUDIT_LOG_CREATED_AT ON dbo.AUDIT_LOG (created_at DESC)
+END;

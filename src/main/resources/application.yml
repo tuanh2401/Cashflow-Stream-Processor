@@ -1,0 +1,87 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: cashflow-v3
+
+  datasource:
+    url: jdbc:sqlserver://localhost;instanceName=SQL2025;databaseName=cashflow_v3_db;encrypt=true;trustServerCertificate=true;useBulkCopyForBatchInsert=true
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+    hikari:
+      pool-name: cashflow-v3-hikari
+      maximum-pool-size: 10
+      minimum-idle: 4
+      connection-timeout: 30000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      batch-size: 65536
+      buffer-memory: 67108864
+      compression-type: lz4
+      properties:
+        enable.idempotence: true
+        linger.ms: 10
+        delivery.timeout.ms: 120000
+        max.in.flight.requests.per.connection: 5
+    consumer:
+      group-id: cashflow-v3-audit-group
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 2000
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        max.poll.interval.ms: 300000
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+        spring.json.value.default.type: com.cashflow.v3.domain.TransactionEvent
+        spring.json.use.type.headers: false
+        spring.json.trusted.packages: com.cashflow.v3.domain
+    listener:
+      type: batch
+      ack-mode: batch
+      concurrency: 4
+
+cashflow:
+  kafka:
+    topic:
+      transactions: cashflow-transactions
+      dlt: cashflow-transactions.DLT
+      partitions: 4
+      replicas: 1
+  audit:
+    window-start: "08:00:00"
+    window-end: "09:00:00"
+    sliding-window-seconds: 60
+    idempotency-max-size: 1200000
+    max-accounts: 500000
+    max-sliding-entries-per-account: 10000
+    alert-batch-size: 1000
+
+logging:
+  level:
+    com.cashflow.v3: INFO
+    org.apache.kafka: WARN
+    org.springframework.kafka: WARN
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    try-it-out-enabled: true
