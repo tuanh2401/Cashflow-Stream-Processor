@@ -27,12 +27,13 @@ Hệ thống hậu kiểm thời gian thực **1.000.000 giao dịch** trong khu
 
 ---
 
-## 2. Chạy bộ Unit Test & Break-Test (Độc lập 100%)
+## 2. Chạy bộ Unit Test, Break-Test & Kiểm tra AI Harness (Độc lập 100%)
 
 Không cần bật Docker/Kafka hay SQL Server:
 
 ```powershell
 .\mvnw.cmd clean test
+.\scripts\verify-harness.ps1
 ```
 
 ---

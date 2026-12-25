@@ -8,43 +8,19 @@ description: >-
 
 # Adversarial Code Review Checklist
 
-Đọc toàn bộ `git diff` (và các file mới tạo) với tâm thế **giả định code đang có lỗi ẩn** — không tin lời khẳng định "đã xong" nếu chưa tự đối chiếu từng mục bên dưới.
+Đọc toàn bộ `git diff` (và các file mới) với tâm thế **giả định code đang có lỗi ẩn**. Mọi tiêu chuẩn chi tiết nằm tại `.agents/rules/*.md` — kiểm tra bằng cách đối chiếu trực tiếp từng **Rule ID** bên dưới.
 
-## Bước 1: Thu thập phạm vi review
-1. Chạy `git status` và `git diff` để xem toàn bộ thay đổi mã nguồn, cấu hình (`application.yml`, `schema.sql`, `docker-compose.yml`) và tài liệu (`README.md`, `specs/PLAN.md`).
-2. Kiểm tra kết quả chạy `.\mvnw.cmd clean test`.
+## Bước 1: Thu thập phạm vi & Kiểm tra tự động
+1. Chạy `git status`, `git diff` và đọc các file mới tạo.
+2. Kiểm tra kết quả `.\mvnw.cmd clean test` (độc lập 100%, `TDD-05`) và `.\scripts\verify-harness.ps1` (hoặc `HarnessComplianceTest`).
 
-## Bước 2: Soi đối kháng theo 5 Trụ cột
-
-### Trụ cột 1: Concurrency & State Lifecycle
-- [ ] Có race condition nào giữa việc flush DB, cập nhật counter và chốt `tryFinalize()` không?
-- [ ] Cache trên RAM khi `reload()` có cửa sổ rỗng (`clear()` rồi `put()`) không?
-- [ ] Endpoint kích hoạt đợt chạy có chặn gọi trùng khi `RUNNING` (`409 Conflict`) và rollback về `FAILED` nếu lỗi giữa chừng không?
-- [ ] Cấu trúc trên RAM (idempotency, sliding window, buffer) có bị giới hạn kích thước rõ ràng và xử lý được dữ liệu out-of-order không?
-
-### Trụ cột 2: Database / JPA / SQL Server Runtime Traps
-- [ ] Có JPA `@Entity` nào đang dùng `@Data` không?
-- [ ] Có cấu hình `hibernate.jdbc.batch_size` bị vô hiệu hóa ngầm bởi `GenerationType.IDENTITY` không? Ghi số lượng lớn đã dùng `JdbcTemplate.batchUpdate` (hoặc `SEQUENCE`) chưa?
-- [ ] Mọi phép tính/so sánh tiền tệ đã dùng `BigDecimal` + `compareTo` chưa? Hot-path có 0 truy vấn DB không?
-
-### Trụ cột 3: Kafka Reliability
-- [ ] Producer đã đặt `acks: all` + `enable.idempotence: true` chưa?
-- [ ] Producer có bỏ qua `CompletableFuture` (fire-and-forget) không?
-- [ ] Consumer đã bọc `ErrorHandlingDeserializer` + `DefaultErrorHandler` + DLT (`.DLT`) chưa?
-- [ ] Đã khai báo `enable-auto-commit: false`, `ack-mode`, `max-poll-records`, `max.poll.interval.ms`, `spring.json.value.default.type`, `use.type.headers: false` chưa?
-- [ ] Consumer có an toàn nếu nhận message tồn khi trạng thái là `IDLE` không?
-
-### Trụ cột 4: Validation, Defensive Checks & Security
-- [ ] DTO đầu vào đã có Bean Validation + `@Valid` ở Controller + `@RestControllerAdvice` chưa?
-- [ ] Core Processor có kiểm tra `null`, chuỗi trắng, `amount <= 0`, `direction == null` chưa?
-- [ ] `application.yml` có giữ mật khẩu thật hoặc mật khẩu fallback mặc định không?
-
-### Trụ cột 5: Test Quality & Docs/Config Hygiene
-- [ ] Test đã phủ đủ 4 nhóm (Happy Path, Boundary, Negative/Invalid, Concurrency/Failure) chưa?
-- [ ] Cổng (`server.port`), tên DB, tên topic, biến môi trường giữa `README.md`, `specs/PLAN.md` và `application.yml` có khớp 100% không?
-- [ ] Có còn link tuyệt đối máy cá nhân (`file:///d:/...`) trong tài liệu không?
+## Bước 2: Soi đối kháng theo 5 Trụ cột (tham chiếu Rule ID)
+- **Trụ cột 1 — Concurrency & State Lifecycle:** Đối chiếu `CON-01` .. `CON-06` (finalization visibility order, atomic cache reload, `409 Conflict` & rollback `FAILED`, validation/defensive checks, out-of-order window, bounded memory & LRU eviction warning).
+- **Trụ cột 2 — Database / JPA / SQL Server:** Đối chiếu `JPA-01` .. `JPA-05` (no `@Data` on `@Entity`, batch insert thực thụ, `BigDecimal` + DoS guard, zero-DB-query hot-path, `open-in-view: false` & `ddl-auto: none`).
+- **Trụ cột 3 — Kafka Reliability:** Đối chiếu `KFK-01` .. `KFK-05` (`acks: all` + idempotence, cấm fire-and-forget, `ErrorHandlingDeserializer` + DLT, manual commit/ack-mode, restart safety `IDLE` guard).
+- **Trụ cột 4 — Security, External Config & Docs Hygiene:** Đối chiếu `SEC-01` .. `SEC-04` (env secrets, fail-fast YAML config không fallback ẩn, đồng bộ port/DB/topic giữa config và docs, đường dẫn tương đối, sạch repo).
+- **Trụ cột 5 — Test Quality:** Đối chiếu `TDD-01` .. `TDD-05` (phủ đủ 4 nhóm test, có regression test cho mọi bug, không nới assertion).
 
 ## Bước 3: Định dạng Báo cáo Review
-Xuất kết quả ngắn gọn theo mẫu:
 - **Verdict:** `APPROVE` (chỉ khi 0 Critical và 0 Medium) hoặc `REQUEST CHANGES`.
-- **Findings:** Liệt kê từng lỗi theo mức độ `[CRITICAL]` / `[MEDIUM]` / `[LOW]`, ghi rõ `File:Line`, nguyên nhân gốc và cách khắc phục cụ thể.
+- **Findings:** Liệt kê từng lỗi theo mẫu `[CRITICAL|MEDIUM|LOW] File:Line (Rule ID) — Nguyên nhân gốc — Cách khắc phục`.
