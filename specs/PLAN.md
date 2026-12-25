@@ -193,7 +193,7 @@ Schema được quản lý tường minh bằng `schema.sql` dạng idempotent (
 | 8 | **Poison Pill trên Kafka** | Một bản ghi JSON hỏng làm `JsonDeserializer` ném exception vô tận, treo kẹt partition consumer. | Bọc `ErrorHandlingDeserializer` cho cả key và value, kết hợp `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` đẩy nguyên vẹn `byte[]` sang `cashflow-transactions.DLT` qua `DelegatingByTypeSerializer`. | `KafkaConfigTest` xác nhận bean `NewTopic` `.DLT`, `DefaultErrorHandler`, `DeadLetterPublishingRecoverer`, và `DelegatingByTypeSerializer` hỗ trợ `byte[]`. |
 | 9 | **Producer gửi lỗi bất đồng bộ** | Fire-and-forget khiến batch mất bản ghi mà không biết, consumer chờ mãi không đủ `expectedTransactions` nên batch treo vĩnh viễn. | `TransactionKafkaProducer` gắn `.whenComplete(...)` đếm lỗi và lưu nguyên nhân đầu tiên; `flush()` ném `KafkaPublishException` (đồng thời reset state lỗi) để luồng async chuyển batch sang `FAILED`. | Break-test mock `CompletableFuture.failedFuture(...)` → xác nhận `flush()` ném lỗi, lần gọi sau sạch state, và batch chuyển `FAILED`. |
 | 10 | **Restart ứng dụng khi còn message tồn (`IDLE`)** | Consumer khởi động lại kéo các message tồn trên Kafka và ghi cảnh báo mồ côi vào DB khi chưa có đợt chạy nào. | `TransactionProcessor.processBatch()` kiểm tra `if (!batchStateManager.isRunning())` ở dòng đầu tiên → ghi `WARN` và bỏ qua toàn bộ micro-batch. | Break-test đẩy event vào processor ở trạng thái `IDLE` → 0 alert ghi DB, 0 thay đổi counter. |
-| 11 | **Tràn bộ nhớ RAM (Unbounded Memory / OOM)** | `Set` chống trùng, `Map` trạng thái tài khoản hoặc heap cửa sổ trượt tăng vô hạn gây `OutOfMemoryError`. | Áp trần kích thước cấu hình được cho mọi cấu trúc RAM: (1) `BoundedIdempotencyStore` dạng striped FIFO cache (mặc định `1.200.000` phần tử, 64 shards khi `maxSize >= 64`); (2) `accountStates` giới hạn `maxAccounts` (mặc định `500.000`); (3) `SlidingWindowTracker` giới hạn `maxEntriesPerAccount` (mặc định `10.000`); (4) `MockTransactionGenerator` streaming O(1) RAM. Toàn bộ được `clear()` sạch khi chạy đợt mới. | Unit test kiểm chứng eviction chính xác khi vượt `maxSize` trên `BoundedIdempotencyStore`, `SlidingWindowTracker` và kiểm chứng multi-batch reset. |
+| 11 | **Tràn bộ nhớ RAM (Unbounded Memory / OOM) & Trade-off của LRU Eviction** | `Set` chống trùng, `Map` trạng thái tài khoản hoặc heap cửa sổ trượt tăng vô hạn gây `OutOfMemoryError`. Ngược lại, nếu số tài khoản duy nhất trong ca vượt `max-accounts`, tài khoản bị LRU evict giữa ca sẽ bị reset tổng lũy kế (`CUMULATIVE_LIMIT` và `MULE_ACCOUNT`). | Áp trần kích thước cấu hình được cho mọi cấu trúc RAM: (1) `BoundedIdempotencyStore` dạng striped FIFO cache (`1.200.000` phần tử, 64 shards qua `ShardHashing`); (2) `BoundedAccountStateStore` dạng striped LRU cache giới hạn `max-accounts` (mặc định `500.000`) — **giả định vận hành:** số tài khoản hoạt động trong ca 1 giờ ≤ `max-accounts`, đồng thời ghi **`log.warn` có rate-limit** (`1, 10, 100, mỗi 1000`) kèm bộ đếm `getEvictionCount()` ngay khi bắt đầu xảy ra eviction để cảnh báo vận hành tăng `cashflow.audit.max-accounts`; (3) `SlidingWindowTracker` giới hạn `max-sliding-entries-per-account` (`10.000`); (4) `MockTransactionGenerator` streaming O(1) RAM. Toàn bộ được `clear()` sạch khi chạy đợt mới. | Unit & break-test kiểm chứng eviction chính xác trên `BoundedIdempotencyStore`, `BoundedAccountStateStore` (xác nhận `getEvictionCount()` & log `WARN` khi bắt đầu evict), `SlidingWindowTracker` và multi-batch reset. |
 
 ---
 
@@ -229,13 +229,13 @@ cashflow-project/
     │   │   ├── CashFlowApplication.java
     │   │   ├── api/              # AuditController, GlobalExceptionHandler, dto/
     │   │   ├── config/           # KafkaConfig, AsyncConfig, RuleConfigCache, LimitConfigInitializer
-    │   │   ├── domain/           # TransactionEvent, Direction, RuleCode, LimitConfig, AlertEvent, AuditLog
+    │   │   ├── domain/           # TransactionEvent, Direction, RuleCode, AlertStatus, AuditLogStatus, DomainConstraints, LimitConfig, AlertEvent, AuditLog
     │   │   ├── generator/        # MockTransactionGenerator
     │   │   ├── messaging/        # TransactionKafkaProducer, TransactionKafkaConsumer
-    │   │   ├── processor/        # BatchStateManager, TransactionProcessor, AuditOrchestrationService
+    │   │   ├── processor/        # BatchStateManager, BatchRun, TransactionValidator, TransactionProcessor, AuditOrchestrationService, ErrorMessages
     │   │   ├── repository/       # LimitConfigRepository, AuditLogRepository, AlertEventBatchRepository
     │   │   ├── rule/             # AuditRule, RuleEngine, Single/Sliding/Cumulative/MuleAccountRule
-    │   │   └── state/            # AccountState, SlidingWindowTracker, BoundedIdempotencyStore
+    │   │   └── state/            # AccountState, SlidingWindowTracker, BoundedIdempotencyStore, BoundedAccountStateStore, ShardHashing
     │   └── resources/
     │       ├── application.yml
     │       └── schema.sql

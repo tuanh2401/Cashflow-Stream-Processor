@@ -1,14 +1,13 @@
 package com.cashflow.processor;
 
 import com.cashflow.domain.AuditLog;
+import com.cashflow.domain.AuditLogStatus;
+import com.cashflow.domain.DomainConstraints;
 import com.cashflow.repository.AuditLogRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -16,10 +15,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class BatchStateManager {
 
-    private static final int MAX_BATCH_NAME_LENGTH = 100;
     private static final BigDecimal ONE_THOUSAND = BigDecimal.valueOf(1000);
     private static final BigDecimal ZERO_TPS = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-    private static final BigDecimal MAX_DECIMAL_19_2 = new BigDecimal("99999999999999999.99");
 
     public record ActiveBatchContext(long generation, String batchName) {
     }
@@ -41,8 +38,9 @@ public class BatchStateManager {
     }
 
     public long tryStartBatch(String batchName, long expectedTransactions, Runnable prepareAction) {
-        if (batchName == null || batchName.isBlank() || batchName.length() > MAX_BATCH_NAME_LENGTH) {
-            throw new IllegalArgumentException("batchName must be non-blank and <= " + MAX_BATCH_NAME_LENGTH + " chars");
+        if (batchName == null || batchName.isBlank() || batchName.length() > DomainConstraints.MAX_BATCH_NAME_LENGTH) {
+            throw new IllegalArgumentException(
+                    "batchName must be non-blank and <= " + DomainConstraints.MAX_BATCH_NAME_LENGTH + " chars");
         }
         if (expectedTransactions <= 0) {
             throw new IllegalArgumentException("expectedTransactions must be positive, got: " + expectedTransactions);
@@ -62,7 +60,7 @@ public class BatchStateManager {
             try {
                 prepareAction.run();
             } catch (RuntimeException | Error ex) {
-                markFailed(run.generation, formatError(ex));
+                markFailed(run.generation, ErrorMessages.format(ex));
                 throw ex;
             }
             synchronized (lifecycleLock) {
@@ -77,33 +75,11 @@ public class BatchStateManager {
     }
 
     public void markFailed(String reason) {
-        synchronized (lifecycleLock) {
-            BatchRun run = this.currentRun;
-            if (run.status != BatchStatus.RUNNING) {
-                return;
-            }
-            if (!run.finalized.compareAndSet(false, true)) {
-                log.info("Skipping markFailed for batch '{}' (gen={}): finalization already owns lifecycle",
-                        run.batchName, run.generation);
-                return;
-            }
-            transitionRunToFailedLocked(run, reason);
-        }
+        markFailedInternal(null, reason);
     }
 
     public void markFailed(long generation, String reason) {
-        synchronized (lifecycleLock) {
-            BatchRun run = this.currentRun;
-            if (run.generation != generation || run.status != BatchStatus.RUNNING) {
-                return;
-            }
-            if (!run.finalized.compareAndSet(false, true)) {
-                log.info("Skipping markFailed for batch '{}' (gen={}): finalization already owns lifecycle",
-                        run.batchName, run.generation);
-                return;
-            }
-            transitionRunToFailedLocked(run, reason);
-        }
+        markFailedInternal(generation, reason);
     }
 
     public boolean isRunning() {
@@ -200,6 +176,24 @@ public class BatchStateManager {
         }
     }
 
+    private void markFailedInternal(Long expectedGeneration, String reason) {
+        synchronized (lifecycleLock) {
+            BatchRun run = this.currentRun;
+            if (run.status != BatchStatus.RUNNING) {
+                return;
+            }
+            if (expectedGeneration != null && run.generation != expectedGeneration) {
+                return;
+            }
+            if (!run.finalized.compareAndSet(false, true)) {
+                log.info("Skipping markFailed for batch '{}' (gen={}): finalization already owns lifecycle",
+                        run.batchName, run.generation);
+                return;
+            }
+            transitionRunToFailedLocked(run, reason);
+        }
+    }
+
     private void tryFinalize(BatchRun run) {
         if (run.status != BatchStatus.RUNNING) {
             return;
@@ -227,7 +221,7 @@ public class BatchStateManager {
                 .totalAlerts(totalAlerts)
                 .executionTimeMs(elapsedMs)
                 .tps(tps)
-                .status("SUCCESS")
+                .status(AuditLogStatus.SUCCESS.name())
                 .createdAt(now)
                 .build();
 
@@ -236,7 +230,7 @@ public class BatchStateManager {
         } catch (RuntimeException | Error ex) {
             log.error("Failed to persist AUDIT_LOG for batch '{}'", run.batchName, ex);
             synchronized (lifecycleLock) {
-                transitionRunToFailedLocked(run, "Failed to persist AUDIT_LOG: " + formatError(ex));
+                transitionRunToFailedLocked(run, "Failed to persist AUDIT_LOG: " + ErrorMessages.format(ex));
             }
             throw ex;
         }
@@ -272,56 +266,6 @@ public class BatchStateManager {
         BigDecimal tps = BigDecimal.valueOf(processed)
                 .multiply(ONE_THOUSAND)
                 .divide(BigDecimal.valueOf(effectiveMs), 2, RoundingMode.HALF_UP);
-        return tps.compareTo(MAX_DECIMAL_19_2) > 0 ? MAX_DECIMAL_19_2 : tps;
-    }
-
-    private String formatError(Throwable ex) {
-        return (ex.getMessage() != null && !ex.getMessage().isBlank())
-                ? ex.getMessage()
-                : ex.getClass().getSimpleName();
-    }
-
-    private static final class BatchRun {
-        private final long generation;
-        private final String batchName;
-        private final long expectedTransactions;
-        private final long startNanos;
-        private final LocalDateTime startedAt;
-        private final AtomicLong processedCount = new AtomicLong(0);
-        private final AtomicLong skippedCount = new AtomicLong(0);
-        private final AtomicLong alertCount = new AtomicLong(0);
-        private final AtomicLong totalSeenCount = new AtomicLong(0);
-        private final AtomicBoolean finalized = new AtomicBoolean(false);
-        private final ReentrantReadWriteLock outcomeLock = new ReentrantReadWriteLock();
-
-        private volatile BatchStatus status;
-        private volatile boolean acceptingEvents;
-        private volatile long finalElapsedMs;
-        private volatile LocalDateTime completedAt;
-        private volatile String failureReason;
-
-        private BatchRun(long generation, String batchName, long expectedTransactions, boolean acceptingEvents) {
-            this.generation = generation;
-            this.batchName = batchName;
-            this.expectedTransactions = expectedTransactions;
-            this.startNanos = System.nanoTime();
-            this.startedAt = LocalDateTime.now();
-            this.status = BatchStatus.RUNNING;
-            this.acceptingEvents = acceptingEvents;
-        }
-
-        private BatchRun() {
-            this.generation = 0L;
-            this.batchName = null;
-            this.expectedTransactions = 0L;
-            this.startNanos = 0L;
-            this.startedAt = null;
-            this.status = BatchStatus.IDLE;
-            this.acceptingEvents = false;
-        }
-
-        private static BatchRun idle() {
-            return new BatchRun();
-        }
+        return tps.compareTo(DomainConstraints.MAX_DECIMAL_19_2) > 0 ? DomainConstraints.MAX_DECIMAL_19_2 : tps;
     }
 }

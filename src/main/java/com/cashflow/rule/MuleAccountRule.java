@@ -1,6 +1,7 @@
 package com.cashflow.rule;
 
 import com.cashflow.domain.AlertEvent;
+import com.cashflow.domain.DomainConstraints;
 import com.cashflow.domain.LimitConfig;
 import com.cashflow.domain.RuleCode;
 import com.cashflow.domain.TransactionEvent;
@@ -16,7 +17,6 @@ import org.springframework.stereotype.Component;
 public class MuleAccountRule implements AuditRule {
 
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
-    private static final int MAX_RATIO_SCALE = 18;
 
     private final BigDecimal ratioThreshold;
 
@@ -24,7 +24,7 @@ public class MuleAccountRule implements AuditRule {
             @Value("${cashflow.audit.mule-ratio-threshold}") BigDecimal ratioThreshold
     ) {
         if (ratioThreshold == null
-                || Math.abs((long) ratioThreshold.scale()) > MAX_RATIO_SCALE
+                || Math.abs((long) ratioThreshold.scale()) > DomainConstraints.MAX_DECIMAL_SCALE
                 || ratioThreshold.compareTo(BigDecimal.ZERO) <= 0
                 || ratioThreshold.compareTo(BigDecimal.ONE) > 0) {
             throw new IllegalArgumentException("ratioThreshold must be in (0, 1], got: " + ratioThreshold);

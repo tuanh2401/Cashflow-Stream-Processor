@@ -248,6 +248,14 @@ class TransactionProcessorTest {
                 batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
                 "08:00:00", "09:00:00", 60, 100, 100, 2, 60_001L
         )).isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
+                batchStateManager, idempotencyStore, null, new TransactionValidator("08:00:00", "09:00:00"),
+                engine, alertEventBatchRepository, 2, 0L
+        )).isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
+                batchStateManager, idempotencyStore, new com.cashflow.state.BoundedAccountStateStore(100, 60, 100),
+                null, engine, alertEventBatchRepository, 2, 0L
+        )).isInstanceOf(IllegalArgumentException.class);
     }
 
     private TransactionEvent tx(String id, String acc, String amount, LocalDateTime ts, Direction dir) {

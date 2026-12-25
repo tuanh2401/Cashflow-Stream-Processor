@@ -8,9 +8,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class BoundedIdempotencyStore {
 
-    private static final int DEFAULT_SHARD_COUNT = 64;
-    private static final int MIN_ENTRIES_PER_SHARD = 16;
-
     private final int maxSize;
     private final Shard[] shards;
 
@@ -19,13 +16,10 @@ public class BoundedIdempotencyStore {
             throw new IllegalArgumentException("maxSize must be positive, got: " + maxSize);
         }
         this.maxSize = maxSize;
-        int shardCount = Math.max(1, Math.min(DEFAULT_SHARD_COUNT, maxSize / MIN_ENTRIES_PER_SHARD));
+        int shardCount = ShardHashing.computeShardCount(maxSize);
         this.shards = new Shard[shardCount];
-        int baseCapacity = maxSize / shardCount;
-        int remainder = maxSize % shardCount;
         for (int i = 0; i < shardCount; i++) {
-            int cap = baseCapacity + (i < remainder ? 1 : 0);
-            this.shards[i] = new Shard(cap);
+            this.shards[i] = new Shard(ShardHashing.shardCapacity(maxSize, shardCount, i));
         }
     }
 
@@ -33,7 +27,7 @@ public class BoundedIdempotencyStore {
         if (transactionId == null || transactionId.isBlank()) {
             throw new IllegalArgumentException("transactionId must not be null or blank");
         }
-        Shard shard = shardFor(transactionId);
+        Shard shard = shards[ShardHashing.shardIndex(transactionId, shards.length)];
         return shard.markIfNew(transactionId);
     }
 
@@ -53,17 +47,6 @@ public class BoundedIdempotencyStore {
 
     public int getMaxSize() {
         return maxSize;
-    }
-
-    private Shard shardFor(String key) {
-        int h = key.hashCode();
-        h ^= (h >>> 16);
-        h *= 0x85ebca6b;
-        h ^= (h >>> 13);
-        h *= 0xc2b2ae35;
-        h ^= (h >>> 16);
-        int index = Math.floorMod(h, shards.length);
-        return shards[index];
     }
 
     private static final class Shard {

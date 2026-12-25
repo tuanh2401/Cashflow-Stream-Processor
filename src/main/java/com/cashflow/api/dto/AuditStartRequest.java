@@ -1,5 +1,6 @@
 package com.cashflow.api.dto;
 
+import com.cashflow.domain.DomainConstraints;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -22,7 +23,8 @@ public class AuditStartRequest {
 
     @Schema(description = "Tên đợt hậu kiểm (tối đa 100 ký tự)", example = "HVT-SHIFT-08H", defaultValue = DEFAULT_BATCH_NAME)
     @NotBlank(message = "batchName must not be blank")
-    @Size(max = 100, message = "batchName must be at most 100 characters")
+    @Size(max = DomainConstraints.MAX_BATCH_NAME_LENGTH,
+            message = "batchName must be at most " + DomainConstraints.MAX_BATCH_NAME_LENGTH + " characters")
     private String batchName = DEFAULT_BATCH_NAME;
 
     @Schema(description = "Tổng số giao dịch cần sinh và đẩy qua Kafka (1 đến 5.000.000)", example = "1000000", defaultValue = "1000000")

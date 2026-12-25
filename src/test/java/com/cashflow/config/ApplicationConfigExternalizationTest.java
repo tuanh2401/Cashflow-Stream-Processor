@@ -15,12 +15,14 @@ import com.cashflow.domain.TransactionEvent;
 import com.cashflow.messaging.TransactionKafkaProducer;
 import com.cashflow.processor.BatchStateManager;
 import com.cashflow.processor.TransactionProcessor;
+import com.cashflow.processor.TransactionValidator;
 import com.cashflow.repository.AlertEventBatchRepository;
 import com.cashflow.repository.AuditLogRepository;
 import com.cashflow.repository.LimitConfigRepository;
 import com.cashflow.rule.MuleAccountRule;
 import com.cashflow.rule.RuleEngine;
 import com.cashflow.rule.SingleLimitRule;
+import com.cashflow.state.BoundedAccountStateStore;
 import com.cashflow.state.BoundedIdempotencyStore;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -108,6 +110,8 @@ class ApplicationConfigExternalizationTest {
                 .withBean(MuleAccountRule.class)
                 .withBean(RuleEngine.class)
                 .withBean(BoundedIdempotencyStore.class)
+                .withBean(BoundedAccountStateStore.class)
+                .withBean(TransactionValidator.class)
                 .withBean(AlertEventBatchRepository.class)
                 .withBean(KafkaConfig.class)
                 .withBean(LimitConfigInitializer.class)
@@ -119,6 +123,8 @@ class ApplicationConfigExternalizationTest {
                     assertThat(ctx.getBean(KafkaConfig.class).getRetryMaxAttempts()).isEqualTo(2L);
                     assertThat(ctx.getBean(MuleAccountRule.class).getRatioThreshold()).isEqualByComparingTo("0.90");
                     assertThat(ctx.getBean(BoundedIdempotencyStore.class).getMaxSize()).isEqualTo(1_200_000);
+                    assertThat(ctx.getBean(BoundedAccountStateStore.class).getMaxAccounts()).isEqualTo(500_000);
+                    assertThat(ctx.getBean(TransactionValidator.class).getWindowStart().toString()).isEqualTo("08:00");
                     assertThat(ctx.getBean(TransactionProcessor.class)).isNotNull();
                     assertThat(ctx.getBean(TransactionKafkaProducer.class)).isNotNull();
                     assertThat(ctx.getBean(AlertEventBatchRepository.class)).isNotNull();
@@ -163,6 +169,8 @@ class ApplicationConfigExternalizationTest {
                 .withBean(LimitConfigRepository.class, () -> mock(LimitConfigRepository.class))
                 .withBean(BatchStateManager.class)
                 .withBean(BoundedIdempotencyStore.class, () -> new BoundedIdempotencyStore(1000))
+                .withBean(BoundedAccountStateStore.class)
+                .withBean(TransactionValidator.class)
                 .withBean(RuleConfigCache.class, () -> configCache)
                 .withBean(RuleEngine.class, () -> new RuleEngine(List.of(new SingleLimitRule()), configCache))
                 .withBean(KafkaProperties.class, KafkaProperties::new)
@@ -228,10 +236,13 @@ class ApplicationConfigExternalizationTest {
                         "cashflow.audit.max-sliding-entries-per-account=100"
                         // intentionally missing cashflow.audit.db-insert-max-retries & db-retry-backoff-ms
                 )
+                .withBean(PropertySourcesPlaceholderConfigurer.class, PropertySourcesPlaceholderConfigurer::new)
                 .withBean(AuditLogRepository.class, () -> mock(AuditLogRepository.class))
                 .withBean(AlertEventBatchRepository.class, () -> mock(AlertEventBatchRepository.class))
                 .withBean(BatchStateManager.class)
                 .withBean(BoundedIdempotencyStore.class, () -> new BoundedIdempotencyStore(1000))
+                .withBean(BoundedAccountStateStore.class)
+                .withBean(TransactionValidator.class)
                 .withBean(RuleConfigCache.class, () -> mock(RuleConfigCache.class))
                 .withBean(RuleEngine.class, () -> new RuleEngine(List.of(), mock(RuleConfigCache.class)))
                 .withBean(TransactionProcessor.class)
@@ -257,6 +268,16 @@ class ApplicationConfigExternalizationTest {
         new ApplicationContextRunner()
                 .withBean(PropertySourcesPlaceholderConfigurer.class, PropertySourcesPlaceholderConfigurer::new)
                 .withBean(BoundedIdempotencyStore.class)
+                .run(ctx -> assertThat(ctx).hasFailed());
+
+        new ApplicationContextRunner()
+                .withBean(PropertySourcesPlaceholderConfigurer.class, PropertySourcesPlaceholderConfigurer::new)
+                .withBean(BoundedAccountStateStore.class)
+                .run(ctx -> assertThat(ctx).hasFailed());
+
+        new ApplicationContextRunner()
+                .withBean(PropertySourcesPlaceholderConfigurer.class, PropertySourcesPlaceholderConfigurer::new)
+                .withBean(TransactionValidator.class)
                 .run(ctx -> assertThat(ctx).hasFailed());
     }
 }

@@ -1,6 +1,8 @@
 package com.cashflow.repository;
 
 import com.cashflow.domain.AlertEvent;
+import com.cashflow.domain.AlertStatus;
+import com.cashflow.domain.DomainConstraints;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -28,15 +30,6 @@ public class AlertEventBatchRepository {
                 created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """;
-
-    private static final String DEFAULT_STATUS = "OPEN";
-    private static final int MAX_ID_LENGTH = 100;
-    private static final int MAX_DESCRIPTION_LENGTH = 500;
-    private static final int MAX_STATUS_LENGTH = 30;
-    private static final int MAX_DECIMAL_SCALE = 18;
-    private static final BigDecimal MAX_DECIMAL_19_2 = new BigDecimal("99999999999999999.99");
-    private static final int MIN_SQL_YEAR = 1;
-    private static final int MAX_SQL_YEAR = 9999;
 
     private final JdbcTemplate jdbcTemplate;
     private final int batchSize;
@@ -74,7 +67,7 @@ public class AlertEventBatchRepository {
             LocalDateTime createdAt = alert.getCreatedAt() != null ? alert.getCreatedAt() : LocalDateTime.now();
             String status = (alert.getStatus() != null && !alert.getStatus().isBlank())
                     ? alert.getStatus()
-                    : DEFAULT_STATUS;
+                    : AlertStatus.OPEN.name();
             ps.setString(1, alert.getBatchName());
             ps.setString(2, alert.getTransactionId());
             ps.setString(3, alert.getAccountId());
@@ -90,36 +83,44 @@ public class AlertEventBatchRepository {
     }
 
     private void validateAlert(AlertEvent alert) {
-        if (alert.getBatchName() == null || alert.getBatchName().isBlank() || alert.getBatchName().length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException("AlertEvent.batchName must be non-blank and <= " + MAX_ID_LENGTH + " chars");
+        if (alert.getBatchName() == null || alert.getBatchName().isBlank()
+                || alert.getBatchName().length() > DomainConstraints.MAX_BATCH_NAME_LENGTH) {
+            throw new IllegalArgumentException(
+                    "AlertEvent.batchName must be non-blank and <= " + DomainConstraints.MAX_BATCH_NAME_LENGTH + " chars");
         }
-        if (alert.getTransactionId() == null || alert.getTransactionId().isBlank() || alert.getTransactionId().length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException("AlertEvent.transactionId must be non-blank and <= " + MAX_ID_LENGTH + " chars");
+        if (alert.getTransactionId() == null || alert.getTransactionId().isBlank()
+                || alert.getTransactionId().length() > DomainConstraints.MAX_TRANSACTION_ID_LENGTH) {
+            throw new IllegalArgumentException(
+                    "AlertEvent.transactionId must be non-blank and <= " + DomainConstraints.MAX_TRANSACTION_ID_LENGTH + " chars");
         }
-        if (alert.getAccountId() == null || alert.getAccountId().isBlank() || alert.getAccountId().length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException("AlertEvent.accountId must be non-blank and <= " + MAX_ID_LENGTH + " chars");
+        if (alert.getAccountId() == null || alert.getAccountId().isBlank()
+                || alert.getAccountId().length() > DomainConstraints.MAX_ACCOUNT_ID_LENGTH) {
+            throw new IllegalArgumentException(
+                    "AlertEvent.accountId must be non-blank and <= " + DomainConstraints.MAX_ACCOUNT_ID_LENGTH + " chars");
         }
         if (alert.getRuleCode() == null) {
             throw new IllegalArgumentException("AlertEvent.ruleCode must not be null");
         }
         validatePositiveDecimal19_2(alert.getViolatedAmount(), "violatedAmount");
         validatePositiveDecimal19_2(alert.getThresholdAmount(), "thresholdAmount");
-        if (alert.getDescription() != null && alert.getDescription().length() > MAX_DESCRIPTION_LENGTH) {
-            throw new IllegalArgumentException("AlertEvent.description must be <= " + MAX_DESCRIPTION_LENGTH + " chars");
+        if (alert.getDescription() != null && alert.getDescription().length() > DomainConstraints.MAX_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException(
+                    "AlertEvent.description must be <= " + DomainConstraints.MAX_DESCRIPTION_LENGTH + " chars");
         }
-        if (alert.getStatus() != null && alert.getStatus().length() > MAX_STATUS_LENGTH) {
-            throw new IllegalArgumentException("AlertEvent.status must be <= " + MAX_STATUS_LENGTH + " chars");
+        if (alert.getStatus() != null && alert.getStatus().length() > DomainConstraints.MAX_STATUS_LENGTH) {
+            throw new IllegalArgumentException(
+                    "AlertEvent.status must be <= " + DomainConstraints.MAX_STATUS_LENGTH + " chars");
         }
         if (alert.getEventTimestamp() == null) {
             throw new IllegalArgumentException("AlertEvent.eventTimestamp must not be null");
         }
         int year = alert.getEventTimestamp().getYear();
-        if (year < MIN_SQL_YEAR || year > MAX_SQL_YEAR) {
+        if (year < DomainConstraints.MIN_SQL_YEAR || year > DomainConstraints.MAX_SQL_YEAR) {
             throw new IllegalArgumentException("AlertEvent.eventTimestamp year must be in [1, 9999], got: " + year);
         }
         if (alert.getCreatedAt() != null) {
             int createdYear = alert.getCreatedAt().getYear();
-            if (createdYear < MIN_SQL_YEAR || createdYear > MAX_SQL_YEAR) {
+            if (createdYear < DomainConstraints.MIN_SQL_YEAR || createdYear > DomainConstraints.MAX_SQL_YEAR) {
                 throw new IllegalArgumentException("AlertEvent.createdAt year must be in [1, 9999], got: " + createdYear);
             }
         }
@@ -130,9 +131,10 @@ public class AlertEventBatchRepository {
             throw new IllegalArgumentException("AlertEvent." + fieldName + " must not be null");
         }
         long integerDigits = (long) value.precision() - value.scale();
-        if (Math.abs((long) value.scale()) > MAX_DECIMAL_SCALE || integerDigits > 17L
+        if (Math.abs((long) value.scale()) > DomainConstraints.MAX_DECIMAL_SCALE
+                || integerDigits > DomainConstraints.MAX_DECIMAL_19_2_INTEGER_DIGITS
                 || value.compareTo(BigDecimal.ZERO) <= 0
-                || value.compareTo(MAX_DECIMAL_19_2) > 0) {
+                || value.compareTo(DomainConstraints.MAX_DECIMAL_19_2) > 0) {
             throw new IllegalArgumentException("AlertEvent." + fieldName + " out of SQL Server DECIMAL(19,2) positive range");
         }
     }

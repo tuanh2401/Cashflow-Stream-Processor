@@ -1,5 +1,6 @@
 package com.cashflow.config;
 
+import com.cashflow.domain.DomainConstraints;
 import com.cashflow.domain.LimitConfig;
 import com.cashflow.domain.RuleCode;
 import com.cashflow.repository.LimitConfigRepository;
@@ -42,7 +43,7 @@ public class LimitConfigInitializer implements ApplicationRunner {
                     "slidingWindowSeconds must be in [1, " + SlidingWindowTracker.MAX_WINDOW_SECONDS + "]");
         }
         if (muleRatioThreshold == null
-                || Math.abs((long) muleRatioThreshold.scale()) > 18
+                || Math.abs((long) muleRatioThreshold.scale()) > DomainConstraints.MAX_DECIMAL_SCALE
                 || muleRatioThreshold.compareTo(BigDecimal.ZERO) <= 0
                 || muleRatioThreshold.compareTo(BigDecimal.ONE) > 0) {
             throw new IllegalArgumentException("muleRatioThreshold must be in (0, 1], got: " + muleRatioThreshold);

@@ -220,7 +220,12 @@ class Phase4ProcessorBreakTest {
         processor.processBatch(events);
 
         assertThat(processor.trackedAccountCount()).isLessThanOrEqualTo(50);
+        assertThat(processor.evictedAccountCount()).isGreaterThanOrEqualTo(150L);
         assertThat(manager.getSnapshot().status()).isEqualTo(BatchStatus.COMPLETED);
+
+        processor.resetState();
+        assertThat(processor.trackedAccountCount()).isZero();
+        assertThat(processor.evictedAccountCount()).isZero();
     }
 
     @Test

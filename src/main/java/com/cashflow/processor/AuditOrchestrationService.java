@@ -101,7 +101,7 @@ public class AuditOrchestrationService {
             });
         } catch (RuntimeException | Error ex) {
             producerTaskRunning.set(false);
-            batchStateManager.markFailed(generation, "Failed to schedule async audit producer: " + formatError(ex));
+            batchStateManager.markFailed(generation, "Failed to schedule async audit producer: " + ErrorMessages.format(ex));
             throw ex;
         }
 
@@ -155,14 +155,8 @@ public class AuditOrchestrationService {
                     batchName, generation);
         } catch (RuntimeException | Error ex) {
             log.error("Async Kafka publishing failed for batch '{}' (gen={})", batchName, generation, ex);
-            batchStateManager.markFailed(generation, "Kafka publish failed: " + formatError(ex));
+            batchStateManager.markFailed(generation, "Kafka publish failed: " + ErrorMessages.format(ex));
         }
-    }
-
-    private String formatError(Throwable ex) {
-        return (ex.getMessage() != null && !ex.getMessage().isBlank())
-                ? ex.getMessage()
-                : ex.getClass().getSimpleName();
     }
 
     private static final class BatchAbortedException extends RuntimeException {
