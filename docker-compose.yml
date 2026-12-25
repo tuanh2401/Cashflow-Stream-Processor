@@ -1,7 +1,7 @@
 services:
   kafka:
     image: apache/kafka:3.9.0
-    container_name: cashflow-v3-kafka
+    container_name: cashflow-kafka
     ports:
       - "9092:9092"
     environment:
@@ -29,7 +29,7 @@ services:
 
   kafka-ui:
     image: ghcr.io/kafbat/kafka-ui:latest
-    container_name: cashflow-v3-kafka-ui
+    container_name: cashflow-kafka-ui
     depends_on:
       kafka:
         condition: service_healthy
@@ -37,5 +37,5 @@ services:
       - "8085:8080"
     environment:
       DYNAMIC_CONFIG_ENABLED: "true"
-      KAFKA_CLUSTERS_0_NAME: cashflow-v3-local
+      KAFKA_CLUSTERS_0_NAME: cashflow-local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092

@@ -1,4 +1,4 @@
-# Kế hoạch Thiết kế & Triển khai CashFlow V3 — HVT Post-Audit
+# Kế hoạch Thiết kế & Triển khai CashFlow — HVT Post-Audit
 
 > **Tài liệu nguồn:** [hvt-post-audit.md](./hvt-post-audit.md) | [AGENTS.md](../AGENTS.md)
 > **Trạng thái:** Hoàn tất triển khai đủ 6 Phase (port `8082`)
@@ -14,14 +14,14 @@ Mọi cấu hình trong `application.yml`, `docker-compose.yml`, `README.md` và
 | --- | --- | --- |
 | **Java / Build** | Java 21, Maven Wrapper (`mvnw.cmd`) | Bắt buộc biên dịch & test bằng JDK 21 |
 | **Framework** | Spring Boot `4.0.x` (Spring Kafka 4.0 / Jackson 3) | `spring-boot-starter-webmvc`, `data-jpa`, `kafka`, `validation` |
-| **Package gốc** | `com.cashflow.v3` | Maven artifact: `com.cashflow:cashflow-v3` |
+| **Package gốc** | `com.cashflow` | Maven artifact: `com.cashflow:cashflow-audit` |
 | **HTTP Port** | `8082` | `${SERVER_PORT:8082}` |
 | **Swagger / OpenAPI** | `http://localhost:8082/swagger-ui.html` (`springdoc-openapi 3.3.0`) | Spec JSON tại `/v3/api-docs`, bật sẵn `try-it-out-enabled: true` |
-| **SQL Server** | `localhost`, instance `SQL2025`, DB `cashflow_v3_db` | `DB_USERNAME`, `DB_PASSWORD` (**không** có default fallback password) |
+| **SQL Server** | `localhost`, instance `SQL2025`, DB `cashflow_db` | `DB_USERNAME`, `DB_PASSWORD` (**không** có default fallback password) |
 | **Kafka Broker** | `localhost:9092` (KRaft mode via `docker-compose.yml`) | `${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}` (internal Docker: `kafka:29092`) |
 | **Kafka UI** | `http://localhost:8085` (`ghcr.io/kafbat/kafka-ui`) | Quản trị trực quan topics, 4 partitions, consumer lag & `.DLT` qua `docker-compose.yml` |
 | **Kafka Topics** | `cashflow-transactions` & `cashflow-transactions.DLT` | `4` partitions, replication factor `1` (local) |
-| **Consumer Group** | `cashflow-v3-audit-group` | `concurrency = 4` (1 luồng / 1 partition) |
+| **Consumer Group** | `cashflow-audit-group` | `concurrency = 4` (1 luồng / 1 partition) |
 
 ---
 
@@ -33,7 +33,7 @@ Hệ thống tách biệt 5 tầng độc lập: **API / Orchestration → Strea
 
 ```mermaid
 flowchart LR
-    Client["Client / Curl"] -->|"POST /api/v3/audit/start"| API["AuditController & GlobalExceptionHandler"]
+    Client["Client / Curl"] -->|"POST /api/audit/start"| API["AuditController & GlobalExceptionHandler"]
     API -->|"Atomic RUNNING + Reload + Reset"| Orch["AuditOrchestrationService"]
     Orch -->|"202 Accepted (Async Task)"| Gen["MockTransactionGenerator (O(1) RAM)"]
     Gen -->|"key = accountId"| Prod["TransactionKafkaProducer (acks=all, idempotence)"]
@@ -45,7 +45,7 @@ flowchart LR
     Proc -->|"Dedup + Account State"| State["BoundedIdempotencyStore & AccountState"]
     Proc -->|"Evaluate All Rules"| Engine["RuleEngine (OCP: List of AuditRule)"]
     Engine -->|"Alerts Micro-batch"| BatchRepo["AlertEventBatchRepository (JdbcTemplate.batchUpdate)"]
-    BatchRepo -->|"Bulk Copy Insert"| DB["SQL Server: cashflow_v3_db"]
+    BatchRepo -->|"Bulk Copy Insert"| DB["SQL Server: cashflow_db"]
     Proc -->|"After Flush: Update Counters -> Finalize"| BSM["BatchStateManager"]
     BSM -->|"Single Audit Summary"| AuditRepo["AuditLogRepository (JPA)"]
     AuditRepo --> DB
@@ -160,7 +160,7 @@ Schema được quản lý tường minh bằng `schema.sql` dạng idempotent (
 - **Chống Poison Pill:**
   - `key-deserializer`: `ErrorHandlingDeserializer` ủy quyền sang `StringDeserializer`.
   - `value-deserializer`: `ErrorHandlingDeserializer` ủy quyền sang `JacksonJsonDeserializer`.
-  - Khai báo tường minh `spring.json.value.default.type: com.cashflow.v3.domain.TransactionEvent` và `spring.json.use.type.headers: false`.
+  - Khai báo tường minh `spring.json.value.default.type: com.cashflow.domain.TransactionEvent` và `spring.json.use.type.headers: false`.
   - `CommonErrorHandler`: `DefaultErrorHandler` kết hợp `DeadLetterPublishingRecoverer` (đẩy record lỗi sang `<topic>.DLT` cùng partition) với `FixedBackOff(1000L, 2L)`. Lỗi `DeserializationException` được đẩy thẳng sang `.DLT` mà không làm kẹt consumer thread.
 - **Restart Safety (`IDLE` Guard):** Khi ứng dụng khởi động lại mà trên Kafka vẫn còn message tồn từ đợt cũ (`BatchStateManager.status != RUNNING`), `TransactionProcessor` bỏ qua sạch micro-batch đó và ghi log `WARN`, tuyệt đối không ghi dữ liệu mồ côi vào SQL Server.
 
@@ -170,10 +170,10 @@ Schema được quản lý tường minh bằng `schema.sql` dạng idempotent (
 
 | Method & Endpoint | Request | Response | Trạng thái & Hành vi |
 | --- | --- | --- | --- |
-| `POST /api/v3/audit/start` | JSON `@Valid AuditStartRequest`:<br>- `batchName` (`@NotBlank`, `@Size(max=100)`, mặc định `"HVT-AUDIT-BATCH"`)<br>- `totalTransactions` (`@Min(1)`, `@Max(5_000_000)`, mặc định `1_000_000`) | `AuditStartResponse` (`batchName`, `status`, `expectedTransactions`, `startedAt`) | - `202 Accepted`: Khóa `RUNNING` nguyên tử, reload cache, reset state, chạy producer bất đồng bộ và trả về ngay.<br>- `409 Conflict`: Đang có đợt `RUNNING`.<br>- `400 Bad Request`: Lỗi validation / JSON sai cú pháp. |
-| `GET /api/v3/audit/status` | Không | `AuditStatusResponse` (`status`, `batchName`, `expectedTransactions`, `totalSeenCount`, `processedCount`, `skippedCount`, `alertCount`, `elapsedMs`, `tps`, `startedAt`, `completedAt`, `failureReason`) | `200 OK`: Trả tiến độ realtime của đợt hiện tại/gần nhất. |
-| `GET /api/v3/audit/config` | Không | Danh sách `LimitConfigResponse` hiện tại trên RAM cache | `200 OK`: Kiểm tra nhanh cấu hình ngưỡng đang áp dụng. |
-| `POST /api/v3/audit/config/reload` | Không | Danh sách `LimitConfigResponse` mới sau khi reload | `200 OK`: Nạp lại cấu hình từ SQL Server vào RAM theo cơ chế atomic. |
+| `POST /api/audit/start` | JSON `@Valid AuditStartRequest`:<br>- `batchName` (`@NotBlank`, `@Size(max=100)`, mặc định `"HVT-AUDIT-BATCH"`)<br>- `totalTransactions` (`@Min(1)`, `@Max(5_000_000)`, mặc định `1_000_000`) | `AuditStartResponse` (`batchName`, `status`, `expectedTransactions`, `startedAt`) | - `202 Accepted`: Khóa `RUNNING` nguyên tử, reload cache, reset state, chạy producer bất đồng bộ và trả về ngay.<br>- `409 Conflict`: Đang có đợt `RUNNING`.<br>- `400 Bad Request`: Lỗi validation / JSON sai cú pháp. |
+| `GET /api/audit/status` | Không | `AuditStatusResponse` (`status`, `batchName`, `expectedTransactions`, `totalSeenCount`, `processedCount`, `skippedCount`, `alertCount`, `elapsedMs`, `tps`, `startedAt`, `completedAt`, `failureReason`) | `200 OK`: Trả tiến độ realtime của đợt hiện tại/gần nhất. |
+| `GET /api/audit/config` | Không | Danh sách `LimitConfigResponse` hiện tại trên RAM cache | `200 OK`: Kiểm tra nhanh cấu hình ngưỡng đang áp dụng. |
+| `POST /api/audit/config/reload` | Không | Danh sách `LimitConfigResponse` mới sau khi reload | `200 OK`: Nạp lại cấu hình từ SQL Server vào RAM theo cơ chế atomic. |
 
 - Toàn bộ lỗi validation, JSON malformed (`400`), xung đột trạng thái (`409`) và lỗi khởi tạo (`500`) được chuẩn hóa qua `@RestControllerAdvice` (`GlobalExceptionHandler`) trả về `ApiErrorResponse`.
 
@@ -181,10 +181,10 @@ Schema được quản lý tường minh bằng `schema.sql` dạng idempotent (
 
 ## 6. Concurrency & Failure Mode Analysis (Bắt buộc)
 
-| # | Rủi ro / Failure Mode | Hậu quả nếu không xử lý | Giải pháp thiết kế trong CashFlow V3 | Cách kiểm chứng (Test) |
+| # | Rủi ro / Failure Mode | Hậu quả nếu không xử lý | Giải pháp thiết kế trong CashFlow | Cách kiểm chứng (Test) |
 | --- | --- | --- | --- | --- |
 | 1 | **Finalization Race Condition đa luồng** | 4 consumer threads chạy song song; thread A tăng `totalSeenCount` đạt mốc 1M và gọi `tryFinalize()` trong khi thread B chưa flush xong `ALERT_EVENT` hoặc chưa cộng `alertCount`/`processedCount` → `AUDIT_LOG` bị thiếu số cảnh báo hoặc ghi trùng 2 dòng. | **Strict Visibility Order:** Mỗi thread bắt buộc thực hiện tuần tự: (1) `AlertEventBatchRepository.batchInsert(alerts)` → (2) cộng `processedCount`, `skippedCount`, `alertCount` → (3) cuối cùng mới `totalSeenCount.addAndGet(seenDelta)` và gọi `tryFinalize()`. Trong `tryFinalize()` dùng `AtomicBoolean.compareAndSet(false, true)` để đảm bảo chỉ đúng 1 thread lưu `AUDIT_LOG` và chuyển sang `COMPLETED`. | Break-test đa luồng (`ExecutorService` + `CountDownLatch`) chèn `Thread.sleep` nhân tạo trong mock DB flush; khẳng định `alertCount` chính xác 100% và `AuditLogRepository.save()` gọi đúng 1 lần. |
-| 2 | **Gọi trùng `/api/v3/audit/start` lúc đang chạy** | 2 đợt chạy đè nhau, reset state giữa chừng làm hỏng toàn bộ kết quả. | `BatchStateManager.tryStartBatch(...)` kiểm tra và chuyển trạng thái sang `RUNNING` nguyên tử (`synchronized`). Nếu đang `RUNNING`, ném `BatchAlreadyRunningException` → `GlobalExceptionHandler` trả ngay HTTP **`409 Conflict`** và không đụng vào state đợt hiện tại. | Unit test concurrency gọi `tryStartBatch` song song nhiều luồng (chỉ 1 thành công) + MockMvc test trả `409 Conflict`. |
+| 2 | **Gọi trùng `/api/audit/start` lúc đang chạy** | 2 đợt chạy đè nhau, reset state giữa chừng làm hỏng toàn bộ kết quả. | `BatchStateManager.tryStartBatch(...)` kiểm tra và chuyển trạng thái sang `RUNNING` nguyên tử (`synchronized`). Nếu đang `RUNNING`, ném `BatchAlreadyRunningException` → `GlobalExceptionHandler` trả ngay HTTP **`409 Conflict`** và không đụng vào state đợt hiện tại. | Unit test concurrency gọi `tryStartBatch` song song nhiều luồng (chỉ 1 thành công) + MockMvc test trả `409 Conflict`. |
 | 3 | **Lỗi khởi tạo sau khi đã khóa `RUNNING`** | Nếu `RuleConfigCache.reload()` (DB lỗi) hoặc bước khởi chạy async ném exception sau khi chuyển sang `RUNNING`, hệ thống kẹt vĩnh viễn ở trạng thái `RUNNING` (mọi lần gọi sau đều ăn `409`). | Bọc toàn bộ bước sau `tryStartBatch()` trong `try/catch`; nếu có bất kỳ exception nào ở bước sync (`reload()`, `reset()`) hoặc trong luồng async (`producer.flush()`), bắt buộc gọi `batchStateManager.markFailed(reason)` để giải phóng trạng thái `RUNNING`. | Break-test giả lập `RuleConfigCache.reload()` ném `RuntimeException` và `producer.flush()` ném lỗi → xác nhận trạng thái chuyển về `FAILED` và đợt mới có thể chạy lại. |
 | 4 | **Cửa sổ rỗng (Empty Window) khi `reload()` cache** | Gọi `map.clear()` rồi `map.put(...)` khiến consumer threads đọc đồng thời nhận `Optional.empty()` và bỏ lọt vi phạm AML. | `RuleConfigCache` giữ tham chiếu `private volatile Map<RuleCode, LimitConfig> configMap`. Hàm `reload()` dựng map cục bộ mới rồi gán nguyên tử bằng bản bất biến (`Collections.unmodifiableMap(next)`). | Break-test 1 writer gọi `reload()` 500 lần liên tục song song 4 reader đọc `getConfig()` → khẳng định 0 lần nhận `Optional.empty()`. |
 | 5 | **Dữ liệu lệch thứ tự (Out-of-order) & Quá trễ trong Sliding Window 60s** | Dùng `Deque` giả định timestamp tăng dần sẽ evict sai phần tử hoặc cộng sai giao dịch quá hạn khi event đến lệch thứ tự (ví dụ `t+40s` đến trước `t+20s`, sau đó đến `t+85s`). | `SlidingWindowTracker` dùng min-heap `PriorityQueue<WindowEntry>` sắp theo `eventTimestamp` kết hợp `watermark` (timestamp lớn nhất đã thấy của tài khoản). Event có `timestamp < watermark - 60s` bị bỏ qua (quá trễ). Evict liên tục đầu heap khi `peek().timestamp < watermark - 60s`. | Break-test gửi chuỗi `t+40s → t+20s → t+85s` xác nhận `t+20s` bị loại đúng hạn; gửi event quá trễ `< watermark - 60s` xác nhận bị bỏ qua sạch. |
@@ -225,8 +225,8 @@ cashflow-project/
 │   └── PLAN.md
 └── src/
     ├── main/
-    │   ├── java/com/cashflow/v3/
-    │   │   ├── CashFlowV3Application.java
+    │   ├── java/com/cashflow/
+    │   │   ├── CashFlowApplication.java
     │   │   ├── api/              # AuditController, GlobalExceptionHandler, dto/
     │   │   ├── config/           # KafkaConfig, AsyncConfig, RuleConfigCache, LimitConfigInitializer
     │   │   ├── domain/           # TransactionEvent, Direction, RuleCode, LimitConfig, AlertEvent, AuditLog
@@ -240,7 +240,7 @@ cashflow-project/
     │       ├── application.yml
     │       └── schema.sql
     └── test/
-        └── java/com/cashflow/v3/ # Bộ Unit Test & Break-Test độc lập 100% tương ứng từng package
+        └── java/com/cashflow/ # Bộ Unit Test & Break-Test độc lập 100% tương ứng từng package
 ```
 
 ---
@@ -250,4 +250,4 @@ cashflow-project/
 1. `.\mvnw.cmd clean test` xanh 100% độc lập (không cần bật Kafka hay SQL Server).
 2. Toàn bộ test phủ đủ 4 nhóm: Happy Path, Boundary/Edge, Negative/Invalid, Concurrency/Failure.
 3. Kết quả từ `code-reviewer` đạt **`APPROVE`** (**0 Critical**, **0 Medium**).
-4. `README.md`, `specs/PLAN.md`, `application.yml` và `docker-compose.yml` khớp 100% (cổng `8082`, DB `cashflow_v3_db`, instance `SQL2025`, topic `cashflow-transactions` + `.DLT`, biến môi trường `DB_USERNAME`/`DB_PASSWORD`, không có default password fallback hay đường dẫn local).
+4. `README.md`, `specs/PLAN.md`, `application.yml` và `docker-compose.yml` khớp 100% (cổng `8082`, DB `cashflow_db`, instance `SQL2025`, topic `cashflow-transactions` + `.DLT`, biến môi trường `DB_USERNAME`/`DB_PASSWORD`, không có default password fallback hay đường dẫn local).

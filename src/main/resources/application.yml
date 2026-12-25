@@ -3,15 +3,15 @@ server:
 
 spring:
   application:
-    name: cashflow-v3
+    name: cashflow-audit
 
   datasource:
-    url: jdbc:sqlserver://localhost;instanceName=SQL2025;databaseName=cashflow_v3_db;encrypt=true;trustServerCertificate=true;useBulkCopyForBatchInsert=true
+    url: jdbc:sqlserver://localhost;instanceName=SQL2025;databaseName=cashflow_db;encrypt=true;trustServerCertificate=true;useBulkCopyForBatchInsert=true
     username: ${DB_USERNAME:}
     password: ${DB_PASSWORD:}
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
     hikari:
-      pool-name: cashflow-v3-hikari
+      pool-name: cashflow-hikari
       maximum-pool-size: 10
       minimum-idle: 4
       connection-timeout: 30000
@@ -39,7 +39,7 @@ spring:
         delivery.timeout.ms: 120000
         max.in.flight.requests.per.connection: 5
     consumer:
-      group-id: cashflow-v3-audit-group
+      group-id: cashflow-audit-group
       enable-auto-commit: false
       auto-offset-reset: earliest
       max-poll-records: 2000
@@ -49,9 +49,9 @@ spring:
         max.poll.interval.ms: 300000
         spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
         spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
-        spring.json.value.default.type: com.cashflow.v3.domain.TransactionEvent
+        spring.json.value.default.type: com.cashflow.domain.TransactionEvent
         spring.json.use.type.headers: false
-        spring.json.trusted.packages: com.cashflow.v3.domain
+        spring.json.trusted.packages: com.cashflow.domain
     listener:
       type: batch
       ack-mode: batch
@@ -75,7 +75,7 @@ cashflow:
 
 logging:
   level:
-    com.cashflow.v3: INFO
+    com.cashflow: INFO
     org.apache.kafka: WARN
     org.springframework.kafka: WARN
 

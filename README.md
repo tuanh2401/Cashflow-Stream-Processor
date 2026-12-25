@@ -1,4 +1,4 @@
-# CashFlow V3 — High-Value Transaction Post-Audit Engine
+# CashFlow — High-Value Transaction Post-Audit Engine
 
 Hệ thống hậu kiểm thời gian thực **1.000.000 giao dịch** trong khung giờ `08:00:00 – 09:00:00`, phát hiện 4 hành vi bất thường/rửa tiền (AML) qua Apache Kafka và lưu kết quả vào Microsoft SQL Server trong **≤ 60 giây**.
 
@@ -12,11 +12,11 @@ Hệ thống hậu kiểm thời gian thực **1.000.000 giao dịch** trong khu
 - **HTTP Port:** `8082` (ghi đè qua biến môi trường `SERVER_PORT`).
 - **Message Broker & UI:** Apache Kafka `3.9.0` (KRaft mode) + **Kafbat Kafka UI** qua [docker-compose.yml](./docker-compose.yml):
   - Broker (host): `localhost:9092` (internal Docker listener: `kafka:29092`).
-  - Kafka UI: `http://localhost:8085` (xem trực quan cluster `cashflow-v3-local`, topics, 4 partitions, consumer lag và message trên `.DLT`).
+  - Kafka UI: `http://localhost:8085` (xem trực quan cluster `cashflow-local`, topics, 4 partitions, consumer lag và message trên `.DLT`).
   - Topic chính: `cashflow-transactions` (`4` partitions).
   - Dead Letter Topic: `cashflow-transactions.DLT` (`4` partitions).
-  - Consumer Group: `cashflow-v3-audit-group` (`concurrency = 4`, `ack-mode = batch`, `enable-auto-commit = false`, `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer`).
-- **Database:** Microsoft SQL Server (`localhost\SQL2025`, database `cashflow_v3_db`):
+  - Consumer Group: `cashflow-audit-group` (`concurrency = 4`, `ack-mode = batch`, `enable-auto-commit = false`, `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer`).
+- **Database:** Microsoft SQL Server (`localhost\SQL2025`, database `cashflow_db`):
   - Quản lý schema tường minh bằng [schema.sql](./src/main/resources/schema.sql) (`ddl-auto: none`, `open-in-view: false`).
   - Ghi hàng loạt `ALERT_EVENT` bằng `JdbcTemplate.batchUpdate(...)` (`@Transactional`, chunk `1000`) kết hợp `useBulkCopyForBatchInsert=true`.
 - **4 Luật AML mở rộng theo OCP (ngưỡng nạp sẵn vào RAM qua `RuleConfigCache`, 0 truy vấn DB trên hot-path):**
@@ -40,13 +40,13 @@ Không cần bật Docker/Kafka hay SQL Server:
 ## 3. Chạy ứng dụng thực tế với Kafka + SQL Server
 
 ### Bước 1: Tạo database trên SQL Server
-Tạo database trống `cashflow_v3_db` trên instance `localhost\SQL2025` (các bảng `LIMIT_CONFIG`, `ALERT_EVENT`, `AUDIT_LOG`, index và 4 cấu hình mặc định sẽ tự động được khởi tạo khi app chạy).
+Tạo database trống `cashflow_db` trên instance `localhost\SQL2025` (các bảng `LIMIT_CONFIG`, `ALERT_EVENT`, `AUDIT_LOG`, index và 4 cấu hình mặc định sẽ tự động được khởi tạo khi app chạy).
 
 ### Bước 2: Khởi động Apache Kafka & Kafka UI (Docker)
 ```powershell
 docker compose up -d
 ```
-- Mở giao diện quản trị Kafka tại: **`http://localhost:8085`** (cluster `cashflow-v3-local` kết nối tự động tới `kafka:29092` để giám sát topics `cashflow-transactions`, `cashflow-transactions.DLT`, 4 partitions, consumer group `cashflow-v3-audit-group` và lag).
+- Mở giao diện quản trị Kafka tại: **`http://localhost:8085`** (cluster `cashflow-local` kết nối tự động tới `kafka:29092` để giám sát topics `cashflow-transactions`, `cashflow-transactions.DLT`, 4 partitions, consumer group `cashflow-audit-group` và lag).
 
 ### Bước 3: Thiết lập biến môi trường & Chạy ứng dụng (PowerShell)
 > Không hardcode mật khẩu trong [application.yml](./src/main/resources/application.yml); truyền qua biến môi trường:
@@ -70,7 +70,7 @@ $env:DB_PASSWORD = "<your_sqlserver_password>"
 
 ### Kích hoạt đợt hậu kiểm 1.000.000 giao dịch (`202 Accepted`, bất đồng bộ)
 ```powershell
-curl.exe -X POST http://localhost:8082/api/v3/audit/start `
+curl.exe -X POST http://localhost:8082/api/audit/start `
   -H "Content-Type: application/json" `
   -d "{\"batchName\":\"HVT-SHIFT-08H\",\"totalTransactions\":1000000}"
 ```
@@ -79,18 +79,18 @@ curl.exe -X POST http://localhost:8082/api/v3/audit/start `
 
 ### Theo dõi tiến độ & Kết quả đợt chạy
 ```powershell
-curl.exe http://localhost:8082/api/v3/audit/status
+curl.exe http://localhost:8082/api/audit/status
 ```
 
 ### Xem & Reload nóng cấu hình ngưỡng từ `LIMIT_CONFIG`
 ```powershell
-curl.exe http://localhost:8082/api/v3/audit/config
-curl.exe -X POST http://localhost:8082/api/v3/audit/config/reload
+curl.exe http://localhost:8082/api/audit/config
+curl.exe -X POST http://localhost:8082/api/audit/config/reload
 ```
 
 ---
 
-## 5. Kiểm chứng kết quả trên SQL Server (`cashflow_v3_db`)
+## 5. Kiểm chứng kết quả trên SQL Server (`cashflow_db`)
 
 ```sql
 SELECT * FROM dbo.LIMIT_CONFIG;

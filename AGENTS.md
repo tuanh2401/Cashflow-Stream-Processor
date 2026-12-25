@@ -6,7 +6,7 @@
 - **Ngôn ngữ:** Java 21 (máy có nhiều bản JDK — luôn đảm bảo biên dịch & test bằng JDK 21).
 - **Framework:** Spring Boot 4.0.x, Maven (kèm Maven Wrapper `mvnw.cmd`).
 - **Message Broker:** Apache Kafka (`localhost:9092`, 4 partitions) + cung cấp `docker-compose.yml`.
-- **Database:** Microsoft SQL Server (`localhost`, instance `SQL2025`, database `cashflow_v3_db`).
+- **Database:** Microsoft SQL Server (`localhost`, instance `SQL2025`, database `cashflow_db`).
   - Dùng biến môi trường cho thông tin kết nối (`DB_USERNAME`, `DB_PASSWORD`); KHÔNG hardcode mật khẩu thật hay mật khẩu mặc định trong `application.yml`.
 
 ## 2. Nguyên tắc Kiến trúc Cốt lõi
