@@ -43,7 +43,7 @@ public class AlertEventBatchRepository {
 
     public AlertEventBatchRepository(
             JdbcTemplate jdbcTemplate,
-            @Value("${cashflow.audit.alert-batch-size:1000}") int batchSize
+            @Value("${cashflow.audit.alert-batch-size}") int batchSize
     ) {
         if (jdbcTemplate == null) {
             throw new IllegalArgumentException("jdbcTemplate must not be null");

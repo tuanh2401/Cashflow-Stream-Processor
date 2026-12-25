@@ -55,6 +55,9 @@ docker compose up -d
 $env:DB_USERNAME = "<your_sqlserver_username>"
 $env:DB_PASSWORD = "<your_sqlserver_password>"
 # Tùy chọn (giá trị mặc định):
+# $env:DB_HOST = "localhost"
+# $env:DB_INSTANCE = "SQL2025"
+# $env:DB_NAME = "cashflow_db"
 # $env:SERVER_PORT = "8082"
 # $env:KAFKA_BOOTSTRAP_SERVERS = "localhost:9092"
 

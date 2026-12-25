@@ -32,8 +32,8 @@ public class TransactionKafkaConsumer {
     }
 
     @KafkaListener(
-            topics = "${cashflow.kafka.topic.transactions:cashflow-transactions}",
-            groupId = "${spring.kafka.consumer.group-id:cashflow-audit-group}"
+            topics = "${cashflow.kafka.topic.transactions}",
+            groupId = "${spring.kafka.consumer.group-id}"
     )
     public void consumeBatch(List<ConsumerRecord<Object, Object>> records) {
         if (records == null || records.isEmpty()) {

@@ -336,7 +336,7 @@ class RedTeamBreakTest {
         LimitConfigRepository limitRepo = mock(LimitConfigRepository.class);
         assertThatThrownBy(() -> new TransactionProcessor(
                 bsm, new BoundedIdempotencyStore(100), new RuleEngine(defaultRules(), new RuleConfigCache(limitRepo)),
-                alertRepo, "08:00:00", "09:00:00", SlidingWindowTracker.MAX_WINDOW_SECONDS + 1, 100, 100
+                alertRepo, "08:00:00", "09:00:00", SlidingWindowTracker.MAX_WINDOW_SECONDS + 1, 100, 100, 2, 0L
         )).isInstanceOf(IllegalArgumentException.class);
 
         // createdAt year out of SQL Server DATETIME2 range rejected
@@ -482,7 +482,7 @@ class RedTeamBreakTest {
         when(alertRepo.batchInsert(anyList())).thenAnswer(inv -> ((List<?>) inv.getArgument(0)).size());
         TransactionProcessor processor = new TransactionProcessor(
                 bsm, new BoundedIdempotencyStore(1_000), new RuleEngine(defaultRules(), cache),
-                alertRepo, "08:00:00", "09:00:00", 60, 1_000, 100
+                alertRepo, "08:00:00", "09:00:00", 60, 1_000, 100, 2, 0L
         );
         @SuppressWarnings("unchecked")
         KafkaTemplate<Object, Object> kafkaTemplate = mock(KafkaTemplate.class);
@@ -551,7 +551,8 @@ class RedTeamBreakTest {
     }
 
     private List<AuditRule> defaultRules() {
-        return List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(), new MuleAccountRule());
+        return List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(),
+                new MuleAccountRule(new BigDecimal("0.90")));
     }
 
     private LimitConfig cfg(RuleCode code, String threshold) {

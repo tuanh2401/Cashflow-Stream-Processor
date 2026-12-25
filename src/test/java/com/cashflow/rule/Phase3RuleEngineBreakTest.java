@@ -42,7 +42,7 @@ class Phase3RuleEngineBreakTest {
 
     @Test
     void muleAccountRule_repeatingDecimalAndOver100PercentRatio_neverThrowsArithmeticException() {
-        MuleAccountRule rule = new MuleAccountRule();
+        MuleAccountRule rule = new MuleAccountRule(new BigDecimal("0.90"));
         LimitConfig cfg = config(RuleCode.MULE_ACCOUNT, "5000000000.00", true);
 
         // Prime divisor 7 => non-terminating decimal ratio 6,300,000,000.01 / 7,000,000,000
@@ -127,7 +127,7 @@ class Phase3RuleEngineBreakTest {
         when(cache.getConfig(RuleCode.MULE_ACCOUNT)).thenReturn(Optional.of(config(RuleCode.MULE_ACCOUNT, "5000000000.00", true)));
 
         RuleEngine engine = new RuleEngine(
-                List.of(new SlidingLimitRule(), new CumulativeLimitRule(), new MuleAccountRule()),
+                List.of(new SlidingLimitRule(), new CumulativeLimitRule(), new MuleAccountRule(new BigDecimal("0.90"))),
                 cache
         );
 
@@ -217,7 +217,7 @@ class Phase3RuleEngineBreakTest {
             assertThat(new SingleLimitRule().evaluate(dirty, state, singleCfg)).isEmpty();
             assertThat(new SlidingLimitRule().evaluate(dirty, state, slidingCfg)).isEmpty();
             assertThat(new CumulativeLimitRule().evaluate(dirty, state, cumulativeCfg)).isEmpty();
-            assertThat(new MuleAccountRule().evaluate(dirty, state, muleCfg)).isEmpty();
+            assertThat(new MuleAccountRule(new BigDecimal("0.90")).evaluate(dirty, state, muleCfg)).isEmpty();
         }
 
         assertThat(state.hasTriggered(RuleCode.SLIDING_LIMIT)).isFalse();
@@ -274,7 +274,7 @@ class Phase3RuleEngineBreakTest {
 
         RuleEngine engine = new RuleEngine(
                 List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(),
-                        new MuleAccountRule(), verboseCustomRule, nullReturningRule),
+                        new MuleAccountRule(new BigDecimal("0.90")), verboseCustomRule, nullReturningRule),
                 cache
         );
 
@@ -290,7 +290,7 @@ class Phase3RuleEngineBreakTest {
 
     @Test
     void muleAccountRule_concurrentInAndOutUpdatesKeepingRatioBelow90Percent_neverFalseTriggersOnTornRead() throws Exception {
-        MuleAccountRule rule = new MuleAccountRule();
+        MuleAccountRule rule = new MuleAccountRule(new BigDecimal("0.90"));
         LimitConfig cfg = config(RuleCode.MULE_ACCOUNT, "5000000000.00", true);
         AccountState state = new AccountState("ACC-TORN", 60, 10_000);
         // Start at IN=10B, OUT=5B (50% ratio). Every step adds IN +10B THEN OUT +5B so true ratio stays strictly <= 50%!

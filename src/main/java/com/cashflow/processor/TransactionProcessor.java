@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -31,8 +30,8 @@ public class TransactionProcessor {
     private static final BigDecimal MAX_DECIMAL_19_2 = new BigDecimal("99999999999999999.99");
     private static final int MIN_SQL_YEAR = 1;
     private static final int MAX_SQL_YEAR = 9999;
-    private static final int DEFAULT_DB_INSERT_MAX_RETRIES = 2;
-    private static final long DEFAULT_DB_RETRY_BACKOFF_MS = 25L;
+    private static final int MAX_DB_INSERT_RETRIES_LIMIT = 100;
+    private static final long MAX_DB_RETRY_BACKOFF_MS = 60_000L;
 
     private final BatchStateManager batchStateManager;
     private final BoundedIdempotencyStore idempotencyStore;
@@ -47,35 +46,18 @@ public class TransactionProcessor {
     private final AccountShard[] accountShards;
     private final ReentrantReadWriteLock stateLock = new ReentrantReadWriteLock();
 
-    @Autowired
     public TransactionProcessor(
             BatchStateManager batchStateManager,
             BoundedIdempotencyStore idempotencyStore,
             RuleEngine ruleEngine,
             AlertEventBatchRepository alertEventBatchRepository,
-            @Value("${cashflow.audit.window-start:08:00:00}") String windowStart,
-            @Value("${cashflow.audit.window-end:09:00:00}") String windowEnd,
-            @Value("${cashflow.audit.sliding-window-seconds:60}") long slidingWindowSeconds,
-            @Value("${cashflow.audit.max-accounts:500000}") int maxAccounts,
-            @Value("${cashflow.audit.max-sliding-entries-per-account:10000}") int maxSlidingEntriesPerAccount
-    ) {
-        this(batchStateManager, idempotencyStore, ruleEngine, alertEventBatchRepository,
-                windowStart, windowEnd, slidingWindowSeconds, maxAccounts, maxSlidingEntriesPerAccount,
-                DEFAULT_DB_INSERT_MAX_RETRIES, DEFAULT_DB_RETRY_BACKOFF_MS);
-    }
-
-    public TransactionProcessor(
-            BatchStateManager batchStateManager,
-            BoundedIdempotencyStore idempotencyStore,
-            RuleEngine ruleEngine,
-            AlertEventBatchRepository alertEventBatchRepository,
-            String windowStart,
-            String windowEnd,
-            long slidingWindowSeconds,
-            int maxAccounts,
-            int maxSlidingEntriesPerAccount,
-            int maxDbInsertRetries,
-            long dbRetryBackoffMs
+            @Value("${cashflow.audit.window-start}") String windowStart,
+            @Value("${cashflow.audit.window-end}") String windowEnd,
+            @Value("${cashflow.audit.sliding-window-seconds}") long slidingWindowSeconds,
+            @Value("${cashflow.audit.max-accounts}") int maxAccounts,
+            @Value("${cashflow.audit.max-sliding-entries-per-account}") int maxSlidingEntriesPerAccount,
+            @Value("${cashflow.audit.db-insert-max-retries}") int maxDbInsertRetries,
+            @Value("${cashflow.audit.db-retry-backoff-ms}") long dbRetryBackoffMs
     ) {
         if (batchStateManager == null) {
             throw new IllegalArgumentException("batchStateManager must not be null");
@@ -102,8 +84,13 @@ public class TransactionProcessor {
         if (maxSlidingEntriesPerAccount <= 0) {
             throw new IllegalArgumentException("maxSlidingEntriesPerAccount must be positive");
         }
-        if (maxDbInsertRetries < 0 || dbRetryBackoffMs < 0) {
-            throw new IllegalArgumentException("maxDbInsertRetries and dbRetryBackoffMs must be non-negative");
+        if (maxDbInsertRetries < 0 || maxDbInsertRetries > MAX_DB_INSERT_RETRIES_LIMIT) {
+            throw new IllegalArgumentException(
+                    "maxDbInsertRetries must be in [0, " + MAX_DB_INSERT_RETRIES_LIMIT + "], got: " + maxDbInsertRetries);
+        }
+        if (dbRetryBackoffMs < 0 || dbRetryBackoffMs > MAX_DB_RETRY_BACKOFF_MS) {
+            throw new IllegalArgumentException(
+                    "dbRetryBackoffMs must be in [0, " + MAX_DB_RETRY_BACKOFF_MS + "], got: " + dbRetryBackoffMs);
         }
 
         LocalTime parsedStart;
@@ -259,9 +246,9 @@ public class TransactionProcessor {
             BatchStateManager.ActiveBatchContext activeBatch,
             List<AlertEvent> batchAlerts
     ) {
-        int maxAttempts = maxDbInsertRetries + 1;
+        long maxAttempts = (long) maxDbInsertRetries + 1L;
         RuntimeException lastException = null;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+        for (long attempt = 1L; attempt <= maxAttempts; attempt++) {
             if (!batchStateManager.isGenerationActive(activeBatch.generation())) {
                 log.warn("Aborting alert DB flush for inactive generation={}", activeBatch.generation());
                 return -1;

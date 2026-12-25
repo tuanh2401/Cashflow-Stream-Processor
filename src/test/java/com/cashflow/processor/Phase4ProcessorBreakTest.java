@@ -79,7 +79,9 @@ class Phase4ProcessorBreakTest {
                 "09:00:00",
                 60,
                 100_000,
-                1_000
+                1_000,
+                2,
+                0L
         );
 
         int threads = 4;
@@ -204,7 +206,9 @@ class Phase4ProcessorBreakTest {
                 "09:00:00",
                 60,
                 50,
-                100
+                100,
+                2,
+                0L
         );
 
         manager.tryStartBatch("BATCH-CAP", 200);
@@ -239,7 +243,9 @@ class Phase4ProcessorBreakTest {
                 "09:00:00",
                 60,
                 1_000,
-                100
+                100,
+                2,
+                0L
         );
 
         manager.tryStartBatch("BATCH-RETRY-OK", 1);
@@ -272,7 +278,9 @@ class Phase4ProcessorBreakTest {
                 "09:00:00",
                 60,
                 1_000,
-                100
+                100,
+                2,
+                0L
         );
 
         manager.tryStartBatch("BATCH-ERR", 1);
@@ -346,7 +354,9 @@ class Phase4ProcessorBreakTest {
                 "09:00:00",
                 60,
                 10_000,
-                10_000
+                10_000,
+                2,
+                0L
         );
 
         int threads = 4;
@@ -437,7 +447,9 @@ class Phase4ProcessorBreakTest {
                 "09:00:00",
                 60,
                 1_000,
-                100
+                100,
+                2,
+                0L
         );
 
         long gen1 = manager.tryStartBatch("BATCH-ORPHAN", 1);
@@ -562,7 +574,9 @@ class Phase4ProcessorBreakTest {
                 "09:00:00",
                 60,
                 10_000,
-                1_000
+                1_000,
+                2,
+                0L
         );
 
         List<TransactionEvent> events = new ArrayList<>();
@@ -619,7 +633,8 @@ class Phase4ProcessorBreakTest {
 
     private RuleEngine ruleEngine(RuleConfigCache cache) {
         return new RuleEngine(
-                List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(), new MuleAccountRule()),
+                List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(),
+                        new MuleAccountRule(new BigDecimal("0.90"))),
                 cache
         );
     }

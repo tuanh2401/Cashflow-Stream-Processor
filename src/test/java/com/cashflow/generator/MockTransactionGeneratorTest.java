@@ -97,13 +97,15 @@ class MockTransactionGeneratorTest {
                 manager,
                 new BoundedIdempotencyStore(10_000),
                 new RuleEngine(List.of(new SingleLimitRule(), new SlidingLimitRule(),
-                        new CumulativeLimitRule(), new MuleAccountRule()), cache),
+                        new CumulativeLimitRule(), new MuleAccountRule(new BigDecimal("0.90"))), cache),
                 alertRepo,
                 "08:00:00",
                 "09:00:00",
                 60,
                 10_000,
-                1_000
+                1_000,
+                2,
+                0L
         );
 
         int total = 200;

@@ -63,6 +63,10 @@ public class AccountState {
         return slidingOutWindow.getCurrentSum();
     }
 
+    public long getSlidingWindowSeconds() {
+        return slidingOutWindow.getWindowSeconds();
+    }
+
     public synchronized boolean hasTriggered(RuleCode ruleCode) {
         if (ruleCode == null) {
             return false;

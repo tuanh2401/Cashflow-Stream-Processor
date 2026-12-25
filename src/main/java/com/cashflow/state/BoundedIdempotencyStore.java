@@ -14,7 +14,7 @@ public class BoundedIdempotencyStore {
     private final int maxSize;
     private final Shard[] shards;
 
-    public BoundedIdempotencyStore(@Value("${cashflow.audit.idempotency-max-size:1200000}") int maxSize) {
+    public BoundedIdempotencyStore(@Value("${cashflow.audit.idempotency-max-size}") int maxSize) {
         if (maxSize <= 0) {
             throw new IllegalArgumentException("maxSize must be positive, got: " + maxSize);
         }

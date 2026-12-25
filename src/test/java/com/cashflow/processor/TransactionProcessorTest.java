@@ -55,7 +55,8 @@ class TransactionProcessorTest {
         when(configCache.getConfig(RuleCode.MULE_ACCOUNT)).thenReturn(Optional.of(config(RuleCode.MULE_ACCOUNT, "5000000000.00")));
 
         RuleEngine ruleEngine = new RuleEngine(
-                List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(), new MuleAccountRule()),
+                List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(),
+                        new MuleAccountRule(new BigDecimal("0.90"))),
                 configCache
         );
         batchStateManager = new BatchStateManager(auditLogRepository);
@@ -69,7 +70,9 @@ class TransactionProcessorTest {
                 "09:00:00",
                 60,
                 10_000,
-                1_000
+                1_000,
+                2,
+                0L
         );
     }
 
@@ -214,15 +217,36 @@ class TransactionProcessorTest {
         RuleEngine engine = mock(RuleEngine.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
                 batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
-                null, "09:00:00", 60, 100, 100
+                null, "09:00:00", 60, 100, 100, 2, 0L
         )).isInstanceOf(IllegalArgumentException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
                 batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
-                "09:00:00", "08:00:00", 60, 100, 100
+                "09:00:00", "08:00:00", 60, 100, 100, 2, 0L
         )).isInstanceOf(IllegalArgumentException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
                 batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
-                "08:00:00", "09:00:00", 0, 100, 100
+                "08:00:00", "09:00:00", 0, 100, 100, 2, 0L
+        )).isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
+                batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
+                "08:00:00", "09:00:00", 60, 100, 100, -1, 0L
+        )).isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
+                batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
+                "08:00:00", "09:00:00", 60, 100, 100, 2, -1L
+        )).isInstanceOf(IllegalArgumentException.class);
+        // Integer.MAX_VALUE would overflow (maxDbInsertRetries + 1) -> must fail fast in constructor
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
+                batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
+                "08:00:00", "09:00:00", 60, 100, 100, Integer.MAX_VALUE, 0L
+        )).isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
+                batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
+                "08:00:00", "09:00:00", 60, 100, 100, 101, 0L
+        )).isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new TransactionProcessor(
+                batchStateManager, idempotencyStore, engine, alertEventBatchRepository,
+                "08:00:00", "09:00:00", 60, 100, 100, 2, 60_001L
         )).isInstanceOf(IllegalArgumentException.class);
     }
 

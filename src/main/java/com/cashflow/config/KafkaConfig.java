@@ -27,19 +27,23 @@ import org.springframework.util.backoff.FixedBackOff;
 @Configuration
 public class KafkaConfig {
 
-    private static final long RETRY_BACKOFF_INTERVAL_MS = 1000L;
-    private static final long RETRY_MAX_ATTEMPTS = 2L;
+    private static final long MAX_RETRY_BACKOFF_MS = 300_000L;
+    private static final long MAX_RETRY_ATTEMPTS = 100L;
 
     private final String transactionsTopic;
     private final String dltTopic;
     private final int partitions;
     private final int replicas;
+    private final long retryBackoffMs;
+    private final long retryMaxAttempts;
 
     public KafkaConfig(
-            @Value("${cashflow.kafka.topic.transactions:cashflow-transactions}") String transactionsTopic,
-            @Value("${cashflow.kafka.topic.dlt:cashflow-transactions.DLT}") String dltTopic,
-            @Value("${cashflow.kafka.topic.partitions:4}") int partitions,
-            @Value("${cashflow.kafka.topic.replicas:1}") int replicas
+            @Value("${cashflow.kafka.topic.transactions}") String transactionsTopic,
+            @Value("${cashflow.kafka.topic.dlt}") String dltTopic,
+            @Value("${cashflow.kafka.topic.partitions}") int partitions,
+            @Value("${cashflow.kafka.topic.replicas}") int replicas,
+            @Value("${cashflow.kafka.retry.backoff-ms}") long retryBackoffMs,
+            @Value("${cashflow.kafka.retry.max-attempts}") long retryMaxAttempts
     ) {
         if (transactionsTopic == null || transactionsTopic.isBlank()) {
             throw new IllegalArgumentException("transactionsTopic must not be null or blank");
@@ -56,10 +60,28 @@ public class KafkaConfig {
         if (replicas <= 0) {
             throw new IllegalArgumentException("replicas must be positive, got: " + replicas);
         }
+        if (retryBackoffMs < 0 || retryBackoffMs > MAX_RETRY_BACKOFF_MS) {
+            throw new IllegalArgumentException(
+                    "retryBackoffMs must be in [0, " + MAX_RETRY_BACKOFF_MS + "], got: " + retryBackoffMs);
+        }
+        if (retryMaxAttempts < 0 || retryMaxAttempts > MAX_RETRY_ATTEMPTS) {
+            throw new IllegalArgumentException(
+                    "retryMaxAttempts must be in [0, " + MAX_RETRY_ATTEMPTS + "], got: " + retryMaxAttempts);
+        }
         this.transactionsTopic = transactionsTopic;
         this.dltTopic = dltTopic;
         this.partitions = partitions;
         this.replicas = replicas;
+        this.retryBackoffMs = retryBackoffMs;
+        this.retryMaxAttempts = retryMaxAttempts;
+    }
+
+    public long getRetryBackoffMs() {
+        return retryBackoffMs;
+    }
+
+    public long getRetryMaxAttempts() {
+        return retryMaxAttempts;
     }
 
     @Bean
@@ -136,7 +158,7 @@ public class KafkaConfig {
         }
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(
                 recoverer,
-                new FixedBackOff(RETRY_BACKOFF_INTERVAL_MS, RETRY_MAX_ATTEMPTS)
+                new FixedBackOff(retryBackoffMs, retryMaxAttempts)
         );
         errorHandler.addNotRetryableExceptions(IllegalArgumentException.class);
         return errorHandler;

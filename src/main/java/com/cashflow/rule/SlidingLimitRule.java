@@ -41,7 +41,8 @@ public class SlidingLimitRule implements AuditRule {
         }
 
         String description = RuleSupport.truncateDescription(
-                "Rolling 60s OUT sum " + RuleSupport.safeFormatAmount(slidingSum)
+                "Rolling " + state.getSlidingWindowSeconds() + "s OUT sum "
+                        + RuleSupport.safeFormatAmount(slidingSum)
                         + " exceeds limit " + RuleSupport.safeFormatAmount(threshold)
         );
 

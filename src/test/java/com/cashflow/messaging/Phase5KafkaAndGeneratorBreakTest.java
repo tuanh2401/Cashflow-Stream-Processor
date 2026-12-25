@@ -167,7 +167,7 @@ class Phase5KafkaAndGeneratorBreakTest {
 
     @Test
     void endToEndPoisonPillInMixedBatch_onlyPoisonPillGoesToDltAndValidRecordsCompleteBatch() {
-        KafkaConfig kafkaConfig = new KafkaConfig("cashflow-transactions", "cashflow-transactions.DLT", 4, 1);
+        KafkaConfig kafkaConfig = new KafkaConfig("cashflow-transactions", "cashflow-transactions.DLT", 4, 1, 1000L, 2L);
 
         // 1. Setup real serializer & ErrorHandlingDeserializer(JacksonJsonDeserializer)
         Map<String, Object> consumerProps = new HashMap<>();
@@ -199,7 +199,9 @@ class Phase5KafkaAndGeneratorBreakTest {
                 "09:00:00",
                 60,
                 10_000,
-                1_000
+                1_000,
+                2,
+                0L
         );
         TransactionKafkaConsumer kafkaConsumer = new TransactionKafkaConsumer(processor);
 
@@ -308,7 +310,7 @@ class Phase5KafkaAndGeneratorBreakTest {
                 new BoundedIdempotencyStore(1_000),
                 new RuleEngine(List.of(), mock(RuleConfigCache.class)),
                 mock(AlertEventBatchRepository.class),
-                "08:00:00", "09:00:00", 60, 1_000, 100
+                "08:00:00", "09:00:00", 60, 1_000, 100, 2, 0L
         );
         TransactionKafkaConsumer kafkaConsumer = new TransactionKafkaConsumer(processor);
 
@@ -334,7 +336,7 @@ class Phase5KafkaAndGeneratorBreakTest {
 
     @Test
     void kafkaConfig_sameTopicForMainAndDlt_rejectedToPreventInfiniteLoop() {
-        assertThatThrownBy(() -> new KafkaConfig("same-topic", "same-topic", 4, 1))
+        assertThatThrownBy(() -> new KafkaConfig("same-topic", "same-topic", 4, 1, 1000L, 2L))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

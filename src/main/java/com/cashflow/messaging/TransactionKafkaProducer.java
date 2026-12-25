@@ -27,7 +27,7 @@ public class TransactionKafkaProducer {
 
     public TransactionKafkaProducer(
             KafkaTemplate<Object, Object> kafkaTemplate,
-            @Value("${cashflow.kafka.topic.transactions:cashflow-transactions}") String topic
+            @Value("${cashflow.kafka.topic.transactions}") String topic
     ) {
         if (kafkaTemplate == null) {
             throw new IllegalArgumentException("kafkaTemplate must not be null");

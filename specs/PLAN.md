@@ -17,7 +17,7 @@ Mọi cấu hình trong `application.yml`, `docker-compose.yml`, `README.md` và
 | **Package gốc** | `com.cashflow` | Maven artifact: `com.cashflow:cashflow-audit` |
 | **HTTP Port** | `8082` | `${SERVER_PORT:8082}` |
 | **Swagger / OpenAPI** | `http://localhost:8082/swagger-ui.html` (`springdoc-openapi 3.3.0`) | Spec JSON tại `/v3/api-docs`, bật sẵn `try-it-out-enabled: true` |
-| **SQL Server** | `localhost`, instance `SQL2025`, DB `cashflow_db` | `DB_USERNAME`, `DB_PASSWORD` (**không** có default fallback password) |
+| **SQL Server** | `localhost`, instance `SQL2025`, DB `cashflow_db` | `${DB_HOST:localhost}`, `${DB_INSTANCE:SQL2025}`, `${DB_NAME:cashflow_db}`, `DB_USERNAME`, `DB_PASSWORD` (**không** có default fallback password) |
 | **Kafka Broker** | `localhost:9092` (KRaft mode via `docker-compose.yml`) | `${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}` (internal Docker: `kafka:29092`) |
 | **Kafka UI** | `http://localhost:8085` (`ghcr.io/kafbat/kafka-ui`) | Quản trị trực quan topics, 4 partitions, consumer lag & `.DLT` qua `docker-compose.yml` |
 | **Kafka Topics** | `cashflow-transactions` & `cashflow-transactions.DLT` | `4` partitions, replication factor `1` (local) |
@@ -70,7 +70,7 @@ flowchart LR
   4. **`MuleAccountRule` (`MULE_ACCOUNT`):** Xét trên **cả `IN` và `OUT`** (đảm bảo không sót dù tiền vào/ra xen kẽ); nếu chưa cảnh báo trong ca và thỏa đồng thời:
      - `cumulativeIn >= threshold` (`>= 5.000.000.000 VND`)
      - `cumulativeOut >= threshold` (`>= 5.000.000.000 VND`)
-     - `cumulativeOut >= cumulativeIn * 0.90` (tương đương `OUT / IN >= 90%`, dùng phép nhân `BigDecimal` với `new BigDecimal("0.90")` để tránh lỗi làm tròn/chia thập phân vô hạn `ArithmeticException`)
+     - `cumulativeOut >= cumulativeIn * ratioThreshold` (mặc định `0.90` đọc từ `cashflow.audit.mule-ratio-threshold`, tương đương `OUT / IN >= 90%`, dùng phép nhân `BigDecimal` để tránh lỗi làm tròn/chia thập phân vô hạn `ArithmeticException`)
      → đánh dấu đã cảnh báo và sinh đúng **1 cảnh báo/ca**.
 - **Thêm luật mới:** Chỉ cần tạo class mới implement `AuditRule` và thêm bản ghi trong `LIMIT_CONFIG` — **không sửa** `RuleEngine` hay `TransactionProcessor`.
 
@@ -161,7 +161,7 @@ Schema được quản lý tường minh bằng `schema.sql` dạng idempotent (
   - `key-deserializer`: `ErrorHandlingDeserializer` ủy quyền sang `StringDeserializer`.
   - `value-deserializer`: `ErrorHandlingDeserializer` ủy quyền sang `JacksonJsonDeserializer`.
   - Khai báo tường minh `spring.json.value.default.type: com.cashflow.domain.TransactionEvent` và `spring.json.use.type.headers: false`.
-  - `CommonErrorHandler`: `DefaultErrorHandler` kết hợp `DeadLetterPublishingRecoverer` (đẩy record lỗi sang `<topic>.DLT` cùng partition) với `FixedBackOff(1000L, 2L)`. Lỗi `DeserializationException` được đẩy thẳng sang `.DLT` mà không làm kẹt consumer thread.
+  - `CommonErrorHandler`: `DefaultErrorHandler` kết hợp `DeadLetterPublishingRecoverer` (đẩy record lỗi sang `<topic>.DLT` cùng partition) với `FixedBackOff` cấu hình qua `cashflow.kafka.retry.backoff-ms` (mặc định `1000`) và `cashflow.kafka.retry.max-attempts` (mặc định `2`). Lỗi `DeserializationException` được đẩy thẳng sang `.DLT` mà không làm kẹt consumer thread.
 - **Restart Safety (`IDLE` Guard):** Khi ứng dụng khởi động lại mà trên Kafka vẫn còn message tồn từ đợt cũ (`BatchStateManager.status != RUNNING`), `TransactionProcessor` bỏ qua sạch micro-batch đó và ghi log `WARN`, tuyệt đối không ghi dữ liệu mồ côi vào SQL Server.
 
 ---

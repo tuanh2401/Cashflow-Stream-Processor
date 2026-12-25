@@ -80,6 +80,10 @@ public class SlidingWindowTracker {
         return watermark;
     }
 
+    public long getWindowSeconds() {
+        return windowSeconds;
+    }
+
     private static LocalDateTime safeMinusSeconds(LocalDateTime base, long seconds) {
         LocalDateTime minSafe = LocalDateTime.MIN.plusSeconds(seconds);
         return base.isBefore(minSafe) ? LocalDateTime.MIN : base.minusSeconds(seconds);

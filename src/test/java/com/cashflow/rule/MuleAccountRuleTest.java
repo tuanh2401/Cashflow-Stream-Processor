@@ -1,6 +1,7 @@
 package com.cashflow.rule;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.cashflow.domain.AlertEvent;
 import com.cashflow.domain.Direction;
@@ -16,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class MuleAccountRuleTest {
 
     private static final LocalDateTime T0 = LocalDateTime.of(2026, 12, 15, 8, 20, 0);
-    private final MuleAccountRule rule = new MuleAccountRule();
+    private final MuleAccountRule rule = new MuleAccountRule(new BigDecimal("0.90"));
     private final LimitConfig config = LimitConfig.builder()
             .ruleCode(RuleCode.MULE_ACCOUNT)
             .thresholdAmount(new BigDecimal("5000000000.00"))
@@ -102,5 +103,37 @@ class MuleAccountRuleTest {
         assertThat(rule.evaluate(null, state, config)).isEmpty();
         assertThat(rule.evaluate(tx, null, config)).isEmpty();
         assertThat(rule.evaluate(tx, state, null)).isEmpty();
+    }
+
+    @Test
+    void evaluate_customRatioThreshold_usesConfiguredThresholdInsteadOfHardcoded90Percent() {
+        MuleAccountRule relaxedRule = new MuleAccountRule(new BigDecimal("0.80"));
+        AccountState state = new AccountState("ACC-M7", 60, 1000);
+        // IN = 7B, OUT = 5.6B => ratio = 80.00% (passes 0.80, fails default 0.90)
+        state.recordTransaction(Direction.IN, new BigDecimal("7000000000.00"), T0);
+        TransactionEvent outTx = new TransactionEvent("TXN-80", "ACC-M7", new BigDecimal("5600000000.00"), T0.plusMinutes(2), "VND", Direction.OUT);
+        state.recordTransaction(outTx.direction(), outTx.amount(), outTx.timestamp());
+
+        assertThat(rule.evaluate(outTx, state, config)).isEmpty();
+        Optional<AlertEvent> alert = relaxedRule.evaluate(outTx, state, config);
+        assertThat(alert).isPresent();
+        assertThat(alert.get().getDescription()).contains("80.00%");
+    }
+
+    @Test
+    void constructor_invalidRatioThreshold_throwsIllegalArgumentException() {
+        assertThatThrownBy(() -> new MuleAccountRule(null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MuleAccountRule(BigDecimal.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MuleAccountRule(new BigDecimal("-0.10")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MuleAccountRule(new BigDecimal("1.01")))
+                .isInstanceOf(IllegalArgumentException.class);
+        // BigDecimal DoS bombs (extreme positive & negative exponents) must fail fast in O(1)
+        assertThatThrownBy(() -> new MuleAccountRule(new BigDecimal("1E-100000000")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MuleAccountRule(new BigDecimal("1E+100000000")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

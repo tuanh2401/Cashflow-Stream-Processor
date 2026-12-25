@@ -35,7 +35,8 @@ class RuleEngineTest {
         when(cache.getConfig(RuleCode.MULE_ACCOUNT)).thenReturn(Optional.of(config(RuleCode.MULE_ACCOUNT, "5000000000.00", true)));
 
         engine = new RuleEngine(
-                List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(), new MuleAccountRule()),
+                List.of(new SingleLimitRule(), new SlidingLimitRule(), new CumulativeLimitRule(),
+                        new MuleAccountRule(new BigDecimal("0.90"))),
                 cache
         );
     }

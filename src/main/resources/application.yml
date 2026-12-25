@@ -6,7 +6,7 @@ spring:
     name: cashflow-audit
 
   datasource:
-    url: jdbc:sqlserver://localhost;instanceName=SQL2025;databaseName=cashflow_db;encrypt=true;trustServerCertificate=true;useBulkCopyForBatchInsert=true
+    url: jdbc:sqlserver://${DB_HOST:localhost};instanceName=${DB_INSTANCE:SQL2025};databaseName=${DB_NAME:cashflow_db};encrypt=true;trustServerCertificate=true;useBulkCopyForBatchInsert=true
     username: ${DB_USERNAME:}
     password: ${DB_PASSWORD:}
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
@@ -64,14 +64,20 @@ cashflow:
       dlt: cashflow-transactions.DLT
       partitions: 4
       replicas: 1
+    retry:
+      backoff-ms: 1000
+      max-attempts: 2
   audit:
     window-start: "08:00:00"
     window-end: "09:00:00"
     sliding-window-seconds: 60
+    mule-ratio-threshold: "0.90"
     idempotency-max-size: 1200000
     max-accounts: 500000
     max-sliding-entries-per-account: 10000
     alert-batch-size: 1000
+    db-insert-max-retries: 2
+    db-retry-backoff-ms: 25
 
 logging:
   level:

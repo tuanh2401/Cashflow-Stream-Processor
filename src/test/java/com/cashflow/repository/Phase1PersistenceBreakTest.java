@@ -163,7 +163,8 @@ class Phase1PersistenceBreakTest {
     void limitConfigInitializer_databaseError_failsFast() {
         when(limitConfigRepository.count())
                 .thenThrow(new DataAccessResourceFailureException("DB down"));
-        LimitConfigInitializer initializer = new LimitConfigInitializer(limitConfigRepository);
+        LimitConfigInitializer initializer =
+                new LimitConfigInitializer(limitConfigRepository, 60L, new BigDecimal("0.90"));
 
         assertThatThrownBy(() -> initializer.run(null))
                 .isInstanceOf(DataAccessResourceFailureException.class);

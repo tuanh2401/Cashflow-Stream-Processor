@@ -1,6 +1,7 @@
 package com.cashflow.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,7 +33,7 @@ class LimitConfigInitializerTest {
 
     @BeforeEach
     void setUp() {
-        initializer = new LimitConfigInitializer(limitConfigRepository);
+        initializer = new LimitConfigInitializer(limitConfigRepository, 60L, new BigDecimal("0.90"));
     }
 
     @Test
@@ -81,5 +82,40 @@ class LimitConfigInitializerTest {
         initializer.run(new DefaultApplicationArguments());
 
         verify(limitConfigRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void run_customSlidingWindowAndMuleRatio_descriptionsReflectConfiguredValues() {
+        LimitConfigInitializer customInitializer =
+                new LimitConfigInitializer(limitConfigRepository, 90L, new BigDecimal("0.85"));
+        when(limitConfigRepository.count()).thenReturn(0L);
+
+        customInitializer.run(new DefaultApplicationArguments());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LimitConfig>> captor = ArgumentCaptor.forClass(List.class);
+        verify(limitConfigRepository).saveAll(captor.capture());
+
+        Map<RuleCode, LimitConfig> byRule = captor.getValue().stream()
+                .collect(Collectors.toMap(LimitConfig::getRuleCode, Function.identity()));
+        assertThat(byRule.get(RuleCode.SLIDING_LIMIT).getDescription()).contains("90s");
+        assertThat(byRule.get(RuleCode.MULE_ACCOUNT).getDescription()).contains("85%");
+    }
+
+    @Test
+    void constructor_invalidSlidingWindowOrMuleRatio_throwsIllegalArgumentException() {
+        assertThatThrownBy(() -> new LimitConfigInitializer(null, 60L, new BigDecimal("0.90")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new LimitConfigInitializer(limitConfigRepository, 0L, new BigDecimal("0.90")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new LimitConfigInitializer(
+                limitConfigRepository, com.cashflow.state.SlidingWindowTracker.MAX_WINDOW_SECONDS + 1, new BigDecimal("0.90")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new LimitConfigInitializer(limitConfigRepository, 60L, BigDecimal.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new LimitConfigInitializer(limitConfigRepository, 60L, new BigDecimal("1.50")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new LimitConfigInitializer(limitConfigRepository, 60L, new BigDecimal("1E-100000000")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

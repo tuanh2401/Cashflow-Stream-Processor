@@ -145,7 +145,7 @@ class Phase6ApiAndOrchestrationBreakTest {
                 new BoundedIdempotencyStore(1_000),
                 new RuleEngine(List.of(), cache),
                 mock(AlertEventBatchRepository.class),
-                "08:00:00", "09:00:00", 60, 1_000, 100
+                "08:00:00", "09:00:00", 60, 1_000, 100, 2, 0L
         );
         @SuppressWarnings("unchecked")
         TransactionKafkaProducer producer = new TransactionKafkaProducer(mock(KafkaTemplate.class), "cashflow-transactions");

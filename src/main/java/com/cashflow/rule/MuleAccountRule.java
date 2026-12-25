@@ -9,13 +9,32 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class MuleAccountRule implements AuditRule {
 
-    private static final BigDecimal RATIO_THRESHOLD = new BigDecimal("0.90");
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
+    private static final int MAX_RATIO_SCALE = 18;
+
+    private final BigDecimal ratioThreshold;
+
+    public MuleAccountRule(
+            @Value("${cashflow.audit.mule-ratio-threshold}") BigDecimal ratioThreshold
+    ) {
+        if (ratioThreshold == null
+                || Math.abs((long) ratioThreshold.scale()) > MAX_RATIO_SCALE
+                || ratioThreshold.compareTo(BigDecimal.ZERO) <= 0
+                || ratioThreshold.compareTo(BigDecimal.ONE) > 0) {
+            throw new IllegalArgumentException("ratioThreshold must be in (0, 1], got: " + ratioThreshold);
+        }
+        this.ratioThreshold = ratioThreshold;
+    }
+
+    public BigDecimal getRatioThreshold() {
+        return ratioThreshold;
+    }
 
     @Override
     public RuleCode getRuleCode() {
@@ -43,8 +62,8 @@ public class MuleAccountRule implements AuditRule {
                 || totalOut.compareTo(threshold) < 0) {
             return Optional.empty();
         }
-        // Exact algebraic check: OUT / IN >= 0.90  <=>  OUT >= IN * 0.90 (no division rounding error)
-        if (totalOut.compareTo(totalIn.multiply(RATIO_THRESHOLD)) < 0) {
+        // Exact algebraic check: OUT / IN >= ratioThreshold  <=>  OUT >= IN * ratioThreshold (no division rounding error)
+        if (totalOut.compareTo(totalIn.multiply(ratioThreshold)) < 0) {
             return Optional.empty();
         }
         if (!state.markTriggered(RuleCode.MULE_ACCOUNT)) {

@@ -93,4 +93,17 @@ class SlidingLimitRuleTest {
         assertThat(rule.evaluate(inTx, null, config)).isEmpty();
         assertThat(rule.evaluate(inTx, state, null)).isEmpty();
     }
+
+    @Test
+    void evaluate_customSlidingWindowSeconds_descriptionReflectsActualWindowInsteadOfHardcoded60s() {
+        AccountState state = new AccountState("ACC-S5", 120, 1000);
+        TransactionEvent tx = new TransactionEvent("TXN-120", "ACC-S5", new BigDecimal("900000000.00"), T0, "VND", Direction.OUT);
+        state.recordTransaction(tx.direction(), tx.amount(), tx.timestamp());
+
+        Optional<AlertEvent> alert = rule.evaluate(tx, state, config);
+        assertThat(alert).isPresent();
+        assertThat(alert.get().getDescription())
+                .startsWith("Rolling 120s OUT sum")
+                .doesNotContain("60s");
+    }
 }
